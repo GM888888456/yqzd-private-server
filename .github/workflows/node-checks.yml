@@ -19,7 +19,7 @@ jobs:
           node-version: "24"
       - name: Syntax check
         run: |
-          for file in server/*.js; do
+          for file in server/*.js tools/*.js; do
             node --check "$file"
           done
       - name: Persistence tests
