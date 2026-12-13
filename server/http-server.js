@@ -29,7 +29,7 @@ const fs = require("fs");
 const path = require("path");
 const bon = require("./bon");
 const cipher = require("./cipher");
-const { accountManager, createSession, getRoleById } = require("./state");
+const { accountManager, createSession, getRoleById, persistRole } = require("./state");
 const { executeCommand } = require("./gm-commands");
 const { handleUcenterRequest, handleKmsPublic, platformFallbackEnvelope } = require("./platform-auth");
 
@@ -178,6 +178,7 @@ async function handleHttpRequest(req, res) {
     const role = getOrCreateRole(r.username);
     const cmdText = body.command || body.text || "";
     const result = executeCommand(role, cmdText.startsWith("/") ? cmdText : "/" + cmdText, { username: r.username, log });
+    persistRole(role);
     log(`[GM-http] user=${r.username} cmd=${cmdText} -> ${result.message}`);
     return sendJson(res, 200, { ok: result.handled, message: result.message, items: result.items, role: role.toClientRole() });
   }
