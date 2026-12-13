@@ -1,0 +1,44 @@
+name: Node.js checks
+
+on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+      - "release/**"
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Syntax check
+        run: |
+          for file in server/*.js tools/*.js; do
+            node --check "$file"
+          done
+          node --check game-resources/Payload/main.js
+          node --check resources/main/index.6585a.js
+          node --check resources/game/index.6f563.js
+          # Boot-diagnostics patcher + persistence tests exist only on the
+          # diagnostic/fix stack branches. Main-based release branches
+          # (release/b16-playable, cut from the build14 baseline) do not
+          # carry them, so both steps are conditional; on fix/** branches
+          # the files are present and behavior is unchanged.
+          if [ -f tools/patch_boot_diagnostics.py ]; then
+            python3 -m py_compile tools/patch_boot_diagnostics.py
+            python3 tools/patch_boot_diagnostics.py --check
+          fi
+      - name: Persistence tests
+        run: |
+          if ls server/*.test.js >/dev/null 2>&1; then
+            node --test server/*.test.js
+          else
+            echo "No server test files on this branch; skipping."
+          fi
