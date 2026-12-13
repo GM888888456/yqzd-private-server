@@ -166,14 +166,37 @@ async function handleUcenterRequest(req, res, pathname, query) {
   for await (const c of req) chunks.push(c);
   const raw = Buffer.concat(chunks);
 
-  const idObj = extractUcenterIdentity(raw);
-  let identity = pickIdentityString(idObj);
+  // FIX(C1/阶段四): query 优先提取身份。build13/14 cave 登录按钮（tools/patch_build13.py
+  // L96/L228 fmtu）发 GET /ucenter-app-server/v1/account/login?accountNum=<账号>&password=<密码>
+  // ——凭证在 query string；旧实现 handleUcenterRequest 的 query 参数传入但从未使用，
+  // 身份只从 body 提取 -> GET body=0B 直接落随机 ucenter_anon_<hex>（curl 实锤复现：
+  // 输入 accountNum=testcave 输出 platformId="ucenter_anon_7840f7a6fc41"，账号密码被完全
+  // 丢弃，每次登录新建随机匿名账号+新角色，角色永不复用）。
+  // 提取顺序：query（cave/运行时拼 path 的 GET 接口）-> body 三级提取 -> 设备头 -> 随机匿名。
+  // 注意：password 不作身份键、不入日志。
+  let idObj = null;
+  let identity = "";
+  let idSrc = "anon";
+  const QUERY_ID_KEYS = ["accountNum", "username", "account", "phone", "phoneNumber", "mobile",
+    "uid", "uId", "userId", "token", "accessToken", "platformId", "openid", "openId"];
+  try {
+    const q = new URLSearchParams(query || "");
+    for (const k of QUERY_ID_KEYS) {
+      const v = q.get(k);
+      if (v && v.length > 0) { identity = v; idSrc = "query:" + k; break; }
+    }
+  } catch (e) { /* query 解析失败 -> 继续 body 提取 */ }
+  if (!identity) {
+    idObj = extractUcenterIdentity(raw);
+    identity = pickIdentityString(idObj) || "";
+    if (identity) idSrc = "body";
+  }
   // 设备头兜底（idfa/deviceToken 等，大小写不敏感）
   if (!identity) {
     const hdr = req.headers || {};
     for (const k of Object.keys(hdr)) {
       if (/^(x-)?(device|idfa|idfv|client)/i.test(k) && hdr[k] && String(hdr[k]).length > 4) {
-        identity = String(hdr[k]); break;
+        identity = String(hdr[k]); idSrc = "header"; break;
       }
     }
   }
@@ -220,7 +243,7 @@ async function handleUcenterRequest(req, res, pathname, query) {
     "Access-Control-Allow-Origin": "*",
     "X-Proxy-Source": "platform-auth-ucenter",
   });
-  log(`ucenter ${req.method} ${pathname} body=${raw.length}B identity=${identity.slice(0, 24)} user=${username} -> token=${roleToken.slice(0, 12)} roleId=${role.id}`);
+  log(`ucenter ${req.method} ${pathname} body=${raw.length}B src=${idSrc} identity=${identity.slice(0, 24)} user=${username} -> token=${roleToken.slice(0, 12)} roleId=${role.id}`);
   res.end(buf);
 }
 
