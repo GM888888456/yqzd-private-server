@@ -89,8 +89,26 @@ function sendJson(res, code, obj) {
 // 认证：平台/账号 token -> 私服账号 -> 会话 roleToken
 function handleAuthUser(params) {
   // 客户端平台登录信息（platformId / encryptUserInfo / device）映射为账号
-  const platformId = (params && (params.platformId || params.platformid || params.uid)) || "";
-  const encUser = (params && (params.encryptUserInfo || params.userInfo)) || "";
+  let platformId = (params && (params.platformId || params.platformid || params.uid)) || "";
+  let encUser = (params && (params.encryptUserInfo || params.userInfo)) || "";
+  // FIX(C2/阶段四): 客户端把 encryptUserInfo 放在 info 字段（login-manager：
+  // f.authUser({platform:…, info:u, …, platformId:o})，u=JSON.stringify(encryptUserInfo)，
+  // 含 {encryptCombUser, platformId}）。旧实现只读 encryptUserInfo/userInfo 字段名 ->
+  // 匹配失败；叠加真机 getLoginInfo 成功但 platformId 空（已知 bug #4）->
+  // token="anon_"+Date.now() 每次登录随机（模拟真实客户端参数复现：anon_17971309907/
+  // anon_17971309970 随时间戳变）-> 每次登录新建账号+角色，进度丢失、角色表膨胀。
+  // 解析 info（JSON 字符串或对象）取 platformId/encryptCombUser；与 C3（客户端假身份
+  // 补全）联动，此为服务端兜底，双保险。解析失败/缺失 -> 维持原 anon 兜底（不 500）。
+  if ((!platformId || !encUser) && params && params.info != null) {
+    let infoObj = null;
+    try {
+      infoObj = (typeof params.info === "string") ? JSON.parse(params.info) : params.info;
+    } catch (e) { infoObj = null; /* info 非 JSON -> 忽略 */ }
+    if (infoObj && typeof infoObj === "object") {
+      if (!platformId && infoObj.platformId) platformId = String(infoObj.platformId);
+      if (!encUser) encUser = infoObj.encryptCombUser ? String(infoObj.encryptCombUser) : JSON.stringify(infoObj);
+    }
+  }
   const token = String(platformId || encUser || "anon_" + Date.now());
   const mapRes = accountManager.mapPlatformToken(token, params && params.platform);
   const username = mapRes.username;
