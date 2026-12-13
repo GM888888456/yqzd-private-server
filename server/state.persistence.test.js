@@ -50,3 +50,21 @@ test("角色进度与会话在 Node 进程重启后恢复", () => {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("损坏的角色快照会阻止静默重置", () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "yqzd-corrupt-"));
+  const rolesFile = path.join(dataDir, "roles.json");
+  const stateModule = path.join(__dirname, "state.js");
+  const corrupt = "{not-json";
+  try {
+    fs.writeFileSync(rolesFile, corrupt);
+    const child = spawnSync(process.execPath, ["-e", `require(${JSON.stringify(stateModule)})`], {
+      encoding: "utf8", env: { ...process.env, YQZD_DATA_DIR: dataDir }
+    });
+    assert.notEqual(child.status, 0, "corrupt snapshot must fail closed");
+    assert.match(child.stderr, /roles\.json/);
+    assert.equal(fs.readFileSync(rolesFile, "utf8"), corrupt, "original snapshot must remain untouched");
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
