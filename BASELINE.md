@@ -167,3 +167,24 @@
 **排除**：node_modules（无）、data/（运行时数据）、__pycache__、*.ipa（大二进制，见 game-resources/ LFS）、*.log、*.pid、*.b5-backup。
 
 **大二进制（Git LFS）**：AppSDK 48M、mousegame-mobile 22M、GDTMobSDK 11M、Tquic 4.9M、Assets.car 2.8M、cc.eabdf.js 1.3M、LitemizeSDK 1.1M（>1M 文件走 LFS）。
+
+---
+
+## 十三、build15 预备分支改动（2026-12-13）
+
+分支：`fix/build15-persistence-diagnostics`（基于 main 的 build14 基线，不覆盖 main）。
+
+### 已修改
+1. `server/state.js`：新增 `roles.json` 角色快照与 `sessions.json` 会话映射，原子写入；启动时恢复角色、背包、货币、首通记录与 roleToken。
+2. `server/index.js`：每次业务 RPC 完成后保存角色状态。
+3. `server/http-server.js`：HTTP GM 指令完成后保存角色状态；访问日志补充响应字节数与 Content-Type，便于辨别“HTTP 200 但内容错误”。
+4. `server/state.persistence.test.js`：跨 Node 进程重启验证角色与会话恢复。
+5. `tools/audit-startup-resources.js`：逐项检查 settings 声明的 remoteBundles 配置和 preload index 脚本，记录来源、状态、字节数、SHA256 与 bundle 名称；输出 `startup-resource-audit.json`。
+6. `.github/workflows/node-checks.yml`：自动执行 Node 语法检查与持久化测试。
+
+### 验证状态
+- GitHub 文件写入成功；独立分支已建立。
+- **尚未确认 GitHub Actions 是否执行成功**，不能把测试标为 PASS。
+- **未部署到线上、未重启现有服务、未替换 build14 IPA**。
+- 持久化改动解决重启丢角色/进度的问题，但**不解决 build13/14 在 WebSocket 连接前 SIGKILL 的启动阻塞**。
+- 下一步：运行分支测试；在 VPS 上执行 `node tools/audit-startup-resources.js`，并结合下一次真机启动的 access log 对照资源字节数/类型/来源。只在确认启动阻塞根因后再制作 build15 IPA。
