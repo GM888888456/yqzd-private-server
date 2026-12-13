@@ -68,3 +68,12 @@ curl http://127.0.0.1:8443/health     # 健康检查
 - **账号体系**：账号密码注册/登录 + 可选绑定手机/邮箱（绑定后可用手机/邮箱登录）；平台登录自动映射账号。
 - **资源下发**：`/ios/remote/<bundle>/...` 本地优先 + 官方 CDN 回源；客户端所有资源请求都打到私服。
 - **零依赖**：WebSocket/BON/LZ4/加密全自实现，用户已有 Node 服务器直接 `node index.js`。
+
+## 开发分支改进（build15 预备）
+
+分支 `fix/build15-persistence-diagnostics` 增加了：
+- 角色与会话持久化：`data/roles.json`、`data/sessions.json`、`data/role_seq.json`；每次游戏 RPC / HTTP GM 操作后保存，重启后恢复账号角色、货币、背包和首通记录。
+- 启动资源审计：运行 `node tools/audit-startup-resources.js`，逐个检查客户端 settings 声明的远程 bundle 配置与 preload 脚本，并输出 `startup-resource-audit.json`。可通过 `YQZD_SERVER_URL` 指向本机私服。
+- 自动化检查：`node --test server/*.test.js`；GitHub Actions 会运行 Node 语法检查和持久化回归测试。
+
+注意：这组改动先在独立分支验证，不会自动覆盖 main，也不会自动重启线上服务或替换 IPA。它修复的是进度/会话重启丢失，并为资源加载期闪退提供可复现的审计证据；build14 的真机登录前退出问题仍需单独定位。
