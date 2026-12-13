@@ -29,7 +29,7 @@ const fs = require("fs");
 const path = require("path");
 const bon = require("./bon");
 const cipher = require("./cipher");
-const { accountManager, createSession, getRoleById, persistRole } = require("./state");
+const { accountManager, createSession, getRoleById, persistRole, deleteSessionByToken, deleteSessionsByUsername } = require("./state");
 const { executeCommand } = require("./gm-commands");
 const { handleUcenterRequest, handleKmsPublic, platformFallbackEnvelope } = require("./platform-auth");
 
@@ -80,9 +80,9 @@ function readBody(req) {
     req.on("error", () => resolve(Buffer.alloc(0)));
   });
 }
-function sendJson(res, code, obj) {
+function sendJson(res, code, obj, extraHeaders) {
   const b = Buffer.from(JSON.stringify(obj));
-  res.writeHead(code, { "Content-Type": "application/json", "Content-Length": b.length, "Access-Control-Allow-Origin": "*" });
+  res.writeHead(code, { "Content-Type": "application/json", "Content-Length": b.length, "Access-Control-Allow-Origin": "*", ...(extraHeaders || {}) });
   res.end(b);
 }
 
@@ -119,6 +119,63 @@ function handleAuthUser(params) {
     user: role.toClientRole(),
     roleToken, roleId: role.id,
   };
+}
+
+/**
+ * 退出登录（phase23b 必修缺口 #1 真实现，/api/account/logout|/logout|/api/logout 共用）。
+ *
+ * 旧行为（实测，prod server.log）：三端点均无匹配路由 -> 落文末通用 POST 兜底
+ * （92B 超集信封 + X-Proxy-Source:platform-fallback）-> 客户端以为退出成功，
+ * roleToken 实际永久有效，sessions.json 只增不删（实测 24 会话无删除）。
+ *
+ * 新行为：
+ *   1) roleToken 定位（优先序：body.roleToken/token/accessToken -> query roleToken/token
+ *      -> Authorization: Bearer）-> state.deleteSessionByToken：删 sessions Map
+ *      （含指向同一会话的别名 token）+ 原子落盘 sessions.json。
+ *   2) 无 token -> username+password（verify 通过）-> deleteSessionsByUsername
+ *      删该账号全部会话；仅 username 无密码 -> 不删（防未授权登出），仍回幂等 ok。
+ *   3) 幂等：未命中任何会话也回 200 ok（loggedOut:0），不泄露账号存在性。
+ * 响应为超集信封（BTRequestManager 看 code==0、AppSDK 看 meta.errCode==0 均过），
+ * X-Proxy-Source:platform-auth-logout —— 与 platform-fallback（兜底掩盖）区分，
+ * access log 可直接核对「真实实现而非兜底」。
+ * 数据保护：仅删会话；accounts/roles 零触碰（再登录复用同账号同角色）。
+ */
+async function handleLogoutRequest(req, res, u) {
+  const raw = await readBody(req);
+  let body = {};
+  try { body = JSON.parse(raw.toString("utf8") || "{}"); } catch (e) { /* 非 JSON 体 -> 仅从 query/header 取 token */ }
+  let token = String((body && (body.roleToken || body.token || body.accessToken)) || "").trim();
+  let via = token ? "body" : "none";
+  if (!token) {
+    token = String(u.searchParams.get("roleToken") || u.searchParams.get("token") || "").trim();
+    if (token) via = "query";
+  }
+  if (!token) {
+    const m = String(req.headers["authorization"] || "").match(/^Bearer\s+(.+)$/i);
+    if (m) { token = m[1].trim(); via = "bearer"; }
+  }
+  let removed = 0;
+  if (token) {
+    removed = deleteSessionByToken(token);
+  } else {
+    const username = String((body && body.username) || u.searchParams.get("username") || "").trim();
+    if (username) {
+      const password = (body && body.password != null) ? String(body.password) : null;
+      if (password === null) {
+        via = "username:nopass"; // 无密码不可验证 -> 不删（防仅凭 username 的未授权登出）
+      } else {
+        const v = accountManager.verify(username, password);
+        via = v.ok ? "username" : "username:badpass";
+        if (v.ok) removed = deleteSessionsByUsername(username);
+      }
+    }
+  }
+  log(`logout ${req.method} ${req.url} via=${via} removed=${removed}`);
+  return sendJson(res, 200, {
+    ok: true, loggedOut: removed,
+    code: 0, message: "success", result: {}, data: { ok: true, loggedOut: removed },
+    meta: { errCode: 0, errMsg: "success" },
+  }, { "X-Proxy-Source": "platform-auth-logout" });
 }
 
 async function handleHttpRequest(req, res) {
@@ -187,6 +244,13 @@ async function handleHttpRequest(req, res) {
     const out = encodeHttpFrame(respFrame, encoding);
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": out.length });
     return res.end(out);
+  }
+
+  // ---- 退出登录（phase23b 必修缺口 #1：真实现，不再被通用 POST 兜底 200 掩盖） ----
+  // 三端点统一入口（见 handleLogoutRequest 注释）；必须置于 /api/account/ 前缀块之前，
+  // 否则 /api/account/logout 会落该块内无匹配分支继续下坠到通用兜底（旧缺陷路径）。
+  if (p === "/logout" || p === "/api/logout" || p === "/api/account/logout") {
+    return await handleLogoutRequest(req, res, u);
   }
 
   // ---- 账号体系 API（JSON） ----

@@ -301,9 +301,47 @@ function createSession(username) {
 function getSessionByToken(token) { return sessions.get(String(token || "")); }
 function getRoleById(id) { return roles.get(id); }
 
+// ---------------- 会话失效（logout，phase23b 必修缺口 #1） ----------------
+/**
+ * 按 roleToken 失效会话：从 sessions Map 删除并原子落盘 sessions.json。
+ * 同一 session 对象的别名 token 一并删除（index.js WS onConnect 会把客户端
+ * token 绑定为别名 sessions.set(aliasToken, session)，只删主 token 会留别名）。
+ * 返回删除的 token 数（0=未命中；logout 幂等语义，调用方不报错）。
+ * 数据保护：仅删会话，不动 accounts/roles（角色存档零影响）。
+ */
+function deleteSessionByToken(token) {
+  const t = String(token || "");
+  if (!t) return 0;
+  const session = sessions.get(t);
+  if (!session) return 0;
+  let removed = 0;
+  for (const [tok, s] of sessions) {
+    if (s === session) { sessions.delete(tok); removed += 1; }
+  }
+  persistSessions();
+  return removed;
+}
+
+/**
+ * 按账号删除其全部会话（logout 用户名+密码路径）。返回删除的 token 数。
+ * 密码校验由调用方（http-server.js handleLogoutRequest）完成，防止仅凭
+ * username 的未授权登出。
+ */
+function deleteSessionsByUsername(username) {
+  const u = String(username || "");
+  if (!u) return 0;
+  let removed = 0;
+  for (const [tok, s] of sessions) {
+    if (s && s.username === u) { sessions.delete(tok); removed += 1; }
+  }
+  if (removed > 0) persistSessions();
+  return removed;
+}
+
 module.exports = {
   RoleState, AccountManager, accountManager,
   createSession, getSessionByToken, getRoleById, getOrCreateRole,
+  deleteSessionByToken, deleteSessionsByUsername,
   roles, sessions, userRoles, START, DATA_DIR,
   persistRole, persistRoles, persistSessions, saveRoleSeq,
 };
