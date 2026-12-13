@@ -19,7 +19,7 @@ const { attachWebSocket } = require("./ws-server");
 const { createHttpHandler } = require("./http-server");
 const protocol = require("./protocol");
 const { handle } = require("./handlers");
-const { accountManager, createSession, getSessionByToken, getRoleById, getOrCreateRole, persistRole } = require("./state");
+const { accountManager, createSession, getSessionByToken, getRoleById, getOrCreateRole, persistRole, persistSessions } = require("./state");
 
 const PORT = parseInt(process.env.PORT || "8443", 10);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -50,6 +50,7 @@ const ws = attachWebSocket(httpServer, {
       // 让客户端持有的 roleToken 也能命中该会话
       const aliasToken = roleToken || session.roleToken;
       require("./state").sessions.set(aliasToken, session);
+      persistSessions();
     }
     const role = getRoleById(session.roleId);
     conn.meta.session = session;
