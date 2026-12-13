@@ -86,8 +86,18 @@ async function main() {
   const manifestPathMatch = envText.match(/APP_MANIFEST_URL\s*=\s*['"]([^'"]+)['"]/);
   const appVersion = versionMatch ? versionMatch[1] : "0.1.77";
   const manifestPath = manifestPathMatch ? manifestPathMatch[1] : "manifest/ios";
+  const cdnMatch = envText.match(/env\\.APP_CDN\\s*=\\s*['"]([^'"]+)['"]/);
+  const appCdn = cdnMatch ? cdnMatch[1].replace(/\\/$/, "") : null;
+  const settingsServer = settings.assets && settings.assets.server
+    ? String(settings.assets.server).replace(/\\/$/, "") : null;
+  const settingsProblems = [];
+  if (appCdn && settingsServer && appCdn !== settingsServer) {
+    settingsProblems.push("APP_CDN_SETTINGS_SERVER_MISMATCH");
+  }
+  if (!appCdn) settingsProblems.push("APP_CDN_NOT_FOUND_IN_ENV");
+  if (!settingsServer) settingsProblems.push("ASSETS_SERVER_NOT_FOUND_IN_SETTINGS");
 
-  const manifestUrl = `${SERVER}/ios/${manifestPath}/${appVersion}.json?random=resource-audit`;
+  const manifestUrl = `${SERVER}/${manifestPath}/${appVersion}.json?random=resource-audit`;
   let manifest;
   const manifestResult = await request(manifestUrl);
   const manifestProblems = [];
@@ -104,6 +114,11 @@ async function main() {
   const assets = settings.assets || {};
   const versions = assets.bundleVers || {};
   const bundles = [...new Set(assets.remoteBundles || [])].filter(name => name !== "internal");
+  const preloadBundles = (assets.preloadBundles || []).map(item => typeof item === "string" ? item : item.bundle).filter(Boolean);
+  for (const bundle of preloadBundles) {
+    if (!bundles.includes(bundle)) settingsProblems.push("PRELOAD_BUNDLE_NOT_REMOTE:" + bundle);
+    if (!versions[bundle]) settingsProblems.push("PRELOAD_BUNDLE_VERSION_MISSING:" + bundle);
+  }
   const jobs = [];
   for (const bundle of bundles) {
     const version = versions[bundle];
@@ -160,6 +175,7 @@ async function main() {
   });
 
   const failures = [];
+  if (settingsProblems.length) failures.push({ resource: "client-settings", problems: settingsProblems });
   if (manifestProblems.length) failures.push({ resource: "manifest", problems: manifestProblems });
   for (const item of results) {
     if (item.error || (item.problems && item.problems.length)) failures.push({ resource: item.bundle, problems: item.problems || [item.error] });
@@ -170,10 +186,19 @@ async function main() {
     server: SERVER,
     settings: SETTINGS_FILE,
     appVersion,
+    clientSettings: {
+      assetsServer: settingsServer,
+      appCdn,
+      remoteBundleCount: bundles.length,
+      preloadBundles,
+      preloadBundleVersions: Object.fromEntries(preloadBundles.map(name => [name, versions[name] || null])),
+      problems: settingsProblems,
+    },
     manifest: {
       url: manifestUrl, status: manifestResult.status, contentType: manifestResult.type,
       bytes: manifestResult.bytes, sha256: manifestResult.sha256,
       bundleVersKeys: manifest && manifest.bundleVers ? Object.keys(manifest.bundleVers).length : 0,
+      note: "私服 manifest 的空 bundleVers 是有意设计，客户端沿用内置 settings 版本。",
       problems: manifestProblems,
     },
     checkedBundles: results.length,
