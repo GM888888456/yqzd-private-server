@@ -2,11 +2,11 @@
 
 ## 崩溃证据
 
-真机报告 `mousegame-mobile-2026-12-13-163409(1).ips` 的主线程在：
+真机报告 `mousegame-mobile-2026-12-13-163409(1).ips` 中，主线程状态记录到：
 
 `UIAlertAction actionWithTitle:style:handler:` → `objc_setProperty_nonatomic_copy` → `_Block_copy`
 
-读取地址 `FAR=0x15cb978` 时发生 `EXC_BAD_ACCESS`。b17 在 `AppSDK` 的 `0xcbe39c` 把常量 `0x15cb970` 写进 Block 的 descriptor 字段；`0x15cb970 + 8 = 0x15cb978`，与崩溃 FAR 完全吻合。
+主线程 PC 位于 `_Block_copy`，其线程状态 `FAR=0x15cb978`；同时 KSCrash 异常处理线程在写报告时又出现了 `strlen(NULL)` 的二次故障，所以报告顶层异常地址显示为 0。用于定位原始登录崩溃的是主线程的 `_Block_copy` 状态。b17 在 `AppSDK` 的 `0xcbe39c` 把常量 `0x15cb970` 写进 Block 的 descriptor 字段；`0x15cb970 + 8 = 0x15cb978`，与崩溃 FAR 完全吻合。
 
 ## 根因
 
