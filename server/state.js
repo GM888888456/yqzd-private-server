@@ -196,6 +196,15 @@ function atomicJsonWrite(file, value) {
   fs.renameSync(tmp, file);
 }
 
+function readJsonIfExists(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (e) {
+    if (e && e.code === "ENOENT") return null;
+    throw new Error("持久化文件读取失败，拒绝重置数据: " + file + ": " + e.message);
+  }
+}
+
 function persistRoles() {
   const snapshot = {};
   for (const [id, role] of roles) {
@@ -222,9 +231,12 @@ function persistSessions() {
 }
 
 function loadRoleStore() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(ROLES_FILE, "utf8"));
-    for (const rec of Object.values(saved || {})) {
+  const saved = readJsonIfExists(ROLES_FILE);
+  if (saved === null) return;
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+    throw new Error("角色快照格式错误，拒绝启动以保护已有数据: " + ROLES_FILE);
+  }
+  for (const rec of Object.values(saved)) {
       if (!rec || !Number.isFinite(Number(rec.id)) || !rec.username) continue;
       const role = Object.create(RoleState.prototype);
       Object.assign(role, rec);
@@ -243,18 +255,19 @@ function loadRoleStore() {
       roleSeq = Math.max(roleSeq, role.id);
     }
     saveRoleSeq();
-  } catch (e) { /* 首次启动或尚无角色快照 */ }
 }
 
 function loadSessions() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(SESSIONS_FILE, "utf8"));
-    for (const [token, session] of Object.entries(saved || {})) {
-      if (session && session.username && Number.isFinite(Number(session.roleId))) {
-        sessions.set(token, session);
-      }
+  const saved = readJsonIfExists(SESSIONS_FILE);
+  if (saved === null) return;
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+    throw new Error("会话快照格式错误，拒绝启动以保护已有数据: " + SESSIONS_FILE);
+  }
+  for (const [token, session] of Object.entries(saved)) {
+    if (session && session.username && Number.isFinite(Number(session.roleId))) {
+      sessions.set(token, session);
     }
-  } catch (e) { /* 首次启动或尚无会话快照 */ }
+  }
 }
 
 loadRoleStore();
