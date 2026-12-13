@@ -86,10 +86,10 @@ async function main() {
   const manifestPathMatch = envText.match(/APP_MANIFEST_URL\s*=\s*['"]([^'"]+)['"]/);
   const appVersion = versionMatch ? versionMatch[1] : "0.1.77";
   const manifestPath = manifestPathMatch ? manifestPathMatch[1] : "manifest/ios";
-  const cdnMatch = envText.match(/env\\.APP_CDN\\s*=\\s*['"]([^'"]+)['"]/);
-  const appCdn = cdnMatch ? cdnMatch[1].replace(/\\/$/, "") : null;
+  const cdnMatch = envText.match(/env\.APP_CDN\s*=\s*['"]([^'"]+)['"]/);
+  const appCdn = cdnMatch ? cdnMatch[1].replace(/\/$/, "") : null;
   const settingsServer = settings.assets && settings.assets.server
-    ? String(settings.assets.server).replace(/\\/$/, "") : null;
+    ? String(settings.assets.server).replace(/\/$/, "") : null;
   const settingsProblems = [];
   if (appCdn && settingsServer && appCdn !== settingsServer) {
     settingsProblems.push("APP_CDN_SETTINGS_SERVER_MISMATCH");
