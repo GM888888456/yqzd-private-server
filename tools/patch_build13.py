@@ -177,7 +177,13 @@ def sub_sp(imm):
     return 0xD1000000 | ((imm & 0xFFF) << 10) | (31 << 5) | 31
 
 def add_sp(imm):
-    return 0x11000000 | ((imm & 0xFFF) << 10) | (31 << 5) | 31
+    # build20 修（根因溯源）：base 0x11000000 是 **32 位** ADD——写 WSP 会把 SP 高 32 位
+    # 零扩展（build13-19 真机闪退根因，190156.ips：sp 0x16d1fa310->0x6d1fa310，尾声 ldp
+    # Translation fault）。64 位 ADD 基址应为 0x91000000（与 sub_sp 的 0xD1000000 对称）。
+    # 注：build13-19 二进制里的 cave 尾声仍是 32 位坏编码，由 patch_build20.py 逐字修复
+    # （0xCBE474/0xCBE5C4/0xCBE608/0xCBE6F4 各置 sf 位）；若从头重跑 b13->b19 链，本修复
+    # 使新 cave 直接生成 64 位正确编码（patch_build20.py 三态会识别 already-patched）。
+    return 0x91000000 | ((imm & 0xFFF) << 10) | (31 << 5) | 31
 
 # 常量（全部反汇编实锤）
 MSGSEND_GOT   = 0x15C84C0     # objc_msgSend（全部 objc stub 共用）
