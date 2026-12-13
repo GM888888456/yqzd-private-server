@@ -29,7 +29,7 @@ const fs = require("fs");
 const path = require("path");
 const bon = require("./bon");
 const cipher = require("./cipher");
-const { accountManager, createSession, getRoleById } = require("./state");
+const { accountManager, createSession, getRoleById, persistRole } = require("./state");
 const { executeCommand } = require("./gm-commands");
 const { handleUcenterRequest, handleKmsPublic, platformFallbackEnvelope } = require("./platform-auth");
 
@@ -110,13 +110,21 @@ async function handleHttpRequest(req, res) {
   // ---- 全量访问日志（Phase1-T2 可观测性：manifest/资源/平台/登录每条都可见）----
   // finish 时 res.getHeaders() 已清空 -> 在 writeHead 时抓取 X-Proxy-Source
   let proxySource = "";
+  let responseBytes = "";
+  let responseType = "";
   const origWriteHead = res.writeHead.bind(res);
   res.writeHead = function (statusCode, headers, ...rest) {
-    if (headers && typeof headers === "object" && headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
+    if (headers && typeof headers === "object") {
+      if (headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
+      if (headers["Content-Length"] !== undefined) responseBytes = String(headers["Content-Length"]);
+      if (headers["Content-Type"]) responseType = String(headers["Content-Type"]);
+    }
     return origWriteHead(statusCode, headers, ...rest);
   };
   res.on("finish", () => {
-    try { log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}`); } catch (_) {}
+    try {
+      log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}${responseBytes ? " bytes=" + responseBytes : ""}${responseType ? " type=" + responseType : ""}`);
+    } catch (_) {}
   });
 
   // CORS 预检
@@ -125,6 +133,21 @@ async function handleHttpRequest(req, res) {
   // ---- 健康检查 ----
   if (p === "/health" || p === "/") {
     return sendJson(res, 200, { ok: true, service: "yqzd-private-server", time: Date.now() });
+  }
+
+  // ---- 客户端启动阶段回报（只接收固定 stage 标签，不接收账号/设备信息）----
+  if (p === "/debug/boot" && req.method === "GET") {
+    const stage = String(u.searchParams.get("stage") || "");
+    if (!/^[a-z0-9-]{1,48}$/.test(stage)) {
+      res.writeHead(400, { "Cache-Control": "no-store" });
+      return res.end();
+    }
+    log(`[boot] stage=${stage}`);
+    res.writeHead(204, {
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+    });
+    return res.end();
   }
 
   // ---- 登录认证（HTTP，bon+加密） ----
@@ -178,6 +201,7 @@ async function handleHttpRequest(req, res) {
     const role = getOrCreateRole(r.username);
     const cmdText = body.command || body.text || "";
     const result = executeCommand(role, cmdText.startsWith("/") ? cmdText : "/" + cmdText, { username: r.username, log });
+    persistRole(role);
     log(`[GM-http] user=${r.username} cmd=${cmdText} -> ${result.message}`);
     return sendJson(res, 200, { ok: result.handled, message: result.message, items: result.items, role: role.toClientRole() });
   }

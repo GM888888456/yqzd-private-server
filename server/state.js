@@ -15,6 +15,8 @@ const { ITEM } = require("./game-logic");
 const DATA_DIR = process.env.YQZD_DATA_DIR || path.join(__dirname, "..", "data");
 const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
 const ROLE_SEQ_FILE = path.join(DATA_DIR, "role_seq.json");
+const ROLES_FILE = path.join(DATA_DIR, "roles.json");
+const SESSIONS_FILE = path.join(DATA_DIR, "sessions.json");
 
 const START = {
   gold: parseInt(process.env.YQZD_START_GOLD || "100000000", 10),      // 1e8 铜钱
@@ -186,6 +188,91 @@ const sessions = new Map();   // roleToken -> session
 const roles = new Map();      // roleId -> RoleState
 const userRoles = new Map();  // username -> [roleId]
 
+// ---- 持久化：角色、会话（原版本只保存账号表，重启会丢失角色进度）----
+function atomicJsonWrite(file, value) {
+  ensureDataDir();
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 1), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+function readJsonIfExists(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (e) {
+    if (e && e.code === "ENOENT") return null;
+    throw new Error("持久化文件读取失败，拒绝重置数据: " + file + ": " + e.message);
+  }
+}
+
+function persistRoles() {
+  const snapshot = {};
+  for (const [id, role] of roles) {
+    snapshot[String(id)] = {
+      id: role.id, uId: role.uId, sId: role.sId, username: role.username,
+      name: role.name, level: role.level, exp: role.exp, fightPower: role.fightPower,
+      gold: role.gold, diamond: role.diamond, energy: role.energy,
+      bag: [...role.bag.entries()], clearedStages: [...role.clearedStages],
+      hero: role.hero, createdAt: role.createdAt,
+    };
+  }
+  atomicJsonWrite(ROLES_FILE, snapshot);
+}
+
+function persistRole(role) {
+  if (!role || !Number.isFinite(Number(role.id))) return;
+  persistRoles();
+}
+
+function persistSessions() {
+  const snapshot = {};
+  for (const [token, session] of sessions) snapshot[token] = session;
+  atomicJsonWrite(SESSIONS_FILE, snapshot);
+}
+
+function loadRoleStore() {
+  const saved = readJsonIfExists(ROLES_FILE);
+  if (saved === null) return;
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+    throw new Error("角色快照格式错误，拒绝启动以保护已有数据: " + ROLES_FILE);
+  }
+  for (const rec of Object.values(saved)) {
+      if (!rec || !Number.isFinite(Number(rec.id)) || !rec.username) continue;
+      const role = Object.create(RoleState.prototype);
+      Object.assign(role, rec);
+      role.id = Number(rec.id);
+      role.uId = Number(rec.uId || rec.id);
+      role.sId = Number(rec.sId || 1);
+      role.account = accountManager.get(rec.username) || null;
+      role.username = rec.username;
+      role.bag = new Map(Array.isArray(rec.bag) ? rec.bag : []);
+      role.clearedStages = new Set(Array.isArray(rec.clearedStages) ? rec.clearedStages : []);
+      role.hero = rec.hero || { id: 1, level: role.level || 1, fightPower: role.fightPower || 1000 };
+      roles.set(role.id, role);
+      const ids = userRoles.get(role.username) || [];
+      if (!ids.includes(role.id)) ids.push(role.id);
+      userRoles.set(role.username, ids);
+      roleSeq = Math.max(roleSeq, role.id);
+    }
+    saveRoleSeq();
+}
+
+function loadSessions() {
+  const saved = readJsonIfExists(SESSIONS_FILE);
+  if (saved === null) return;
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+    throw new Error("会话快照格式错误，拒绝启动以保护已有数据: " + SESSIONS_FILE);
+  }
+  for (const [token, session] of Object.entries(saved)) {
+    if (session && session.username && Number.isFinite(Number(session.roleId))) {
+      sessions.set(token, session);
+    }
+  }
+}
+
+loadRoleStore();
+loadSessions();
+
 function getOrCreateRole(username) {
   let ids = userRoles.get(username);
   if (!ids) { ids = []; userRoles.set(username, ids); }
@@ -193,9 +280,12 @@ function getOrCreateRole(username) {
   for (const rid of ids) { const r = roles.get(rid); if (r) return r; }
   const acc = accountManager.get(username);
   const role = new RoleState(acc, acc && acc.roleNames ? acc.roleNames[0] : undefined);
+  role.username = username;
+  saveRoleSeq();
   roles.set(role.id, role);
   ids.push(role.id);
   if (acc) { acc.roleIds = ids; accountManager._save(); }
+  persistRole(role);
   return role;
 }
 
@@ -204,6 +294,7 @@ function createSession(username) {
   const role = getOrCreateRole(username);
   const session = { roleToken, username, roleId: role.id, createdAt: Date.now() };
   sessions.set(roleToken, session);
+  persistSessions();
   return { roleToken, session, role };
 }
 
@@ -214,4 +305,5 @@ module.exports = {
   RoleState, AccountManager, accountManager,
   createSession, getSessionByToken, getRoleById, getOrCreateRole,
   roles, sessions, userRoles, START, DATA_DIR,
+  persistRole, persistRoles, persistSessions, saveRoleSeq,
 };
