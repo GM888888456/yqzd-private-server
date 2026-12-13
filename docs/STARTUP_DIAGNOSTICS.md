@@ -14,7 +14,7 @@
 重启服务后，在 iPhone 上只复现一次启动问题，然后查看服务端日志：
 
 ```sh
-grep -E '\\[resource\\]|/manifest/|/login/authuser|/agent|\\[ws\\]' data/server.log | tail -n 250
+grep -E 'resource|manifest|login/authuser|/agent|ws' data/server.log | tail -n 250
 ```
 
 重点确认：
