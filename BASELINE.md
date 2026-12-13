@@ -184,7 +184,8 @@
 
 ### 验证状态
 - GitHub 文件写入成功；独立分支已建立。
-- **尚未确认 GitHub Actions 是否执行成功**，不能把测试标为 PASS。
+- GitHub Actions 已通过：Node 语法检查 + 跨进程角色/会话恢复测试 + 损坏快照保护测试（最新验证见 PR checks）。
 - **未部署到线上、未重启现有服务、未替换 build14 IPA**。
 - 持久化改动解决重启丢角色/进度的问题，但**不解决 build13/14 在 WebSocket 连接前 SIGKILL 的启动阻塞**。
-- 下一步：运行分支测试；在 VPS 上执行 `node tools/audit-startup-resources.js`，并结合下一次真机启动的 access log 对照资源字节数/类型/来源。只在确认启动阻塞根因后再制作 build15 IPA。
+- 静态资源盘点：settings 声明 66 个 remoteBundles（含 internal），启动预加载 `resources`、`main`；仓库本地可见 `main/cc.config.6585a.json`、`main/index.6585a.js`、`game/index.6f563.js`，`resources` 预加载资源及多数其他 bundle 仍需检查 CDN 回源。HTTP 200 不能证明内容版本匹配。
+- 下一步：在 VPS 上执行 `node tools/audit-startup-resources.js`，并结合下一次真机启动的 access log 对照资源字节数/类型/来源。只在确认启动阻塞根因后再制作 build15 IPA。
