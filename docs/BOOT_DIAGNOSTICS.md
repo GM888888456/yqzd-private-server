@@ -21,7 +21,7 @@ git diff --stat
 git diff -- resources/game/index.6f563.js | head -c 4000
 ```
 
-确认 diff 只有预期的启动标记后，再按现有发布流程提交并部署分支中的服务端与资源。不要直接覆盖 main 或清理 data 目录。新的客户端 IPA 还需要把 `game-resources/Payload/main.js` 放回 build14 的 `Payload/mousegame-mobile.app/main.js`，将 `CFBundleVersion` 提升为 15，重新打包并用用户自己的证书重签。当前仓库还没有自动重签/发布流程；不要把未重签 IPA 直接安装。
+确认 diff 只有预期的启动标记后，再按现有发布流程提交并部署分支中的服务端与资源。不要直接覆盖 main 或清理 data 目录。新的诊断 IPA 由 `.github/workflows/build-b15-diagnostic-ipa.yml` 从已发布的 build14 重打包：校验原始 `main.js` 与 main 分支基线一致，替换诊断版 `main.js`，将 `CFBundleVersion` 提升为 15，并移除旧签名。Actions artifact 名称为 `yqzd-b15-diagnostic-unsigned`。它是**未签名 IPA**，必须用用户自己的证书重签后才能安装；不要直接安装未签名包。
 
 ## 日志阶段解释
 
