@@ -43,7 +43,7 @@ PATCHES = [
     ),
     (
         'async roleLogin(e){const t=await h.roleLogin({});',
-        'async roleLogin(e){globalThis.__pvtBootMark?.("role-login-start");const t=await h.roleLogin({});',
+        'async roleLogin(e){globalThis.__pvtBootMark?.("role-login-start");const t=await h.roleLogin({});globalThis.__pvtBootMark?.(t.code?"role-login-response-error":"role-login-response-ok");',
         "roleLogin",
     ),
 ]
