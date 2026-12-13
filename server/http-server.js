@@ -320,8 +320,8 @@ async function serveResource(req, res, p) {
   if (relativePath === ".." || relativePath.startsWith(".." + path.sep) || path.isAbsolute(relativePath)) {
     return sendJson(res, 403, { error: "forbidden" });
   }
-  const cacheControl = /\\.(?:js|json)$/i.test(localPath) ? "no-cache" : "public, max-age=3600";
-  const isInspectable = /\\.(?:js|json)$/i.test(localPath);
+  const cacheControl = /\.(?:js|json)$/i.test(localPath) ? "no-cache" : "public, max-age=3600";
+  const isInspectable = /\.(?:js|json)$/i.test(localPath);
   if (fs.existsSync(localPath) && fs.statSync(localPath).isFile()) {
     const ext = path.extname(localPath).toLowerCase();
     const data = fs.readFileSync(localPath);
@@ -338,7 +338,7 @@ async function serveResource(req, res, p) {
     const upstream = await fetch(CDN_ORIGIN + p, { method: req.method === "HEAD" ? "HEAD" : "GET", redirect: "follow" });
     const buf = Buffer.from(await upstream.arrayBuffer());
     const ext = path.extname(p).toLowerCase();
-    const inspectUpstream = /\\.(?:js|json)$/i.test(p);
+    const inspectUpstream = /\.(?:js|json)$/i.test(p);
     const hash = inspectUpstream && upstream.status === 200 ? crypto.createHash("sha256").update(buf).digest("hex") : "";
     log(`[resource] ${req.method} ${p} source=cdn status=${upstream.status} bytes=${buf.length}${hash ? " sha256=" + hash : ""}`);
     const headers = { "Content-Type": MIME[ext] || upstream.headers.get("content-type") || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": inspectUpstream ? "no-cache" : "public, max-age=3600", "X-Proxy-Source": "cdn" };
