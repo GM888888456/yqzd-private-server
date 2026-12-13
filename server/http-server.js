@@ -110,13 +110,21 @@ async function handleHttpRequest(req, res) {
   // ---- 全量访问日志（Phase1-T2 可观测性：manifest/资源/平台/登录每条都可见）----
   // finish 时 res.getHeaders() 已清空 -> 在 writeHead 时抓取 X-Proxy-Source
   let proxySource = "";
+  let responseBytes = "";
+  let responseType = "";
   const origWriteHead = res.writeHead.bind(res);
   res.writeHead = function (statusCode, headers, ...rest) {
-    if (headers && typeof headers === "object" && headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
+    if (headers && typeof headers === "object") {
+      if (headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
+      if (headers["Content-Length"] !== undefined) responseBytes = String(headers["Content-Length"]);
+      if (headers["Content-Type"]) responseType = String(headers["Content-Type"]);
+    }
     return origWriteHead(statusCode, headers, ...rest);
   };
   res.on("finish", () => {
-    try { log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}`); } catch (_) {}
+    try {
+      log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}${responseBytes ? " bytes=" + responseBytes : ""}${responseType ? " type=" + responseType : ""}`);
+    } catch (_) {}
   });
 
   // CORS 预检
