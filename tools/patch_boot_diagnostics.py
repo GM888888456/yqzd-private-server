@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply privacy-safe boot telemetry markers to the patched game bundle."""
 from pathlib import Path
+import sys
 
 TARGET = Path(__file__).resolve().parents[1] / "resources/game/index.6f563.js"
 
@@ -63,9 +64,12 @@ def main():
         source = source.replace(old, new, 1)
         applied.append(label)
 
-    temp = TARGET.with_suffix(TARGET.suffix + ".bootdiag.tmp")
-    temp.write_text(source, encoding="utf-8")
-    temp.replace(TARGET)
+    if "--check" in sys.argv:
+        print("Check mode: all patch anchors verified; no file changed.")
+    else:
+        temp = TARGET.with_suffix(TARGET.suffix + ".bootdiag.tmp")
+        temp.write_text(source, encoding="utf-8")
+        temp.replace(TARGET)
     print("Boot diagnostics patched:", len(applied), "; already present:", len(already))
     for label in applied:
         print("  [PATCH]", label)
