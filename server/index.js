@@ -19,7 +19,7 @@ const { attachWebSocket } = require("./ws-server");
 const { createHttpHandler } = require("./http-server");
 const protocol = require("./protocol");
 const { handle } = require("./handlers");
-const { accountManager, createSession, getSessionByToken, getRoleById, getOrCreateRole } = require("./state");
+const { accountManager, createSession, getSessionByToken, getRoleById, getOrCreateRole, persistRole } = require("./state");
 
 const PORT = parseInt(process.env.PORT || "8443", 10);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -98,6 +98,11 @@ const ws = attachWebSocket(httpServer, {
     } catch (e) {
       log(`[ws] handler error cmd=${cmd}: ${e}`);
       respData = { items: [] }; code = 0;
+    }
+    // 每次业务 RPC 后保存权威角色状态；崩溃/重启不再丢失进度。
+    if (role) {
+      try { persistRole(role); }
+      catch (e) { log(`[state] persist role ${role.id} failed: ${e}`); }
     }
     const seq = ++serverSeq;
     const outFrame = {
