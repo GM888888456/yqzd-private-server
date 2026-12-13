@@ -1,0 +1,33 @@
+name: Build unsigned b16-cave release IPA (遗弃之地 1.16 A1 账号密码登录版)
+
+on:
+  push:
+    branches:
+      - "release/b16-cave"
+    paths:
+      - "game-resources/Payload/main.js"
+      - "tools/build_b16_cave_release_ipa.sh"
+      - "tools/patch_b16_cave.py"
+      - ".github/workflows/build-b16-cave-release-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install capstone (cave readback disassembler)
+        run: python3 -m pip install --quiet capstone
+      - name: Package release IPA from verified build14 + build13 cave patch
+        run: bash tools/build_b16_cave_release_ipa.sh
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: yqzd-b16-cave-unsigned
+          path: dist/yqzd_pvt_v1.0.16_b16_cave.ipa
+          if-no-files-found: error
+          retention-days: 90
