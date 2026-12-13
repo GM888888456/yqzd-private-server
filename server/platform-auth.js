@@ -32,7 +32,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { accountManager, createSession } = require("./state");
+const { accountManager, createSession, deleteSessionByToken } = require("./state");
 
 const DATA_DIR = process.env.YQZD_DATA_DIR || path.join(__dirname, "..", "data");
 const KMS_KEY_FILE = path.join(DATA_DIR, "kms_keypair.json");
@@ -112,39 +112,47 @@ function tryIdentityFromText(text) {
 
 /**
  * 从 ucenter 登录请求体提取身份对象。依次尝试：
- *   1) 请求体直接 JSON（明文 JSON 登录）
- *   2) JSON 里疑似 base64 密文段（data/encryptData/content/params/cipher/encryptUserInfo）-> RSA 私钥解密 -> JSON
+ *   1) 请求体直接 JSON（明文 JSON 登录）——命中后先 pickIdentityString：
+ *      取到身份键才直接返回；为空（如 {"data":"<base64密文>"}）继续第 2 级
+ *      字段解密，外层对象降为最后兜底。
+ *      （phase23b 必修缺口 #2：旧实现 JSON.parse 成功即 return 外层对象，
+ *       第 2 级字段解密成为死代码——第 1 级已拦截全部合法 JSON，第 2 级
+ *       JSON.parse 必然同样失败；{"data":b64} 实测短路落匿名
+ *       ucenter_anon_*，官方 HSDK UI 加密凭证路径身份不稳定。）
+ *   2) JSON 里疑似 base64 密文段（data/encryptData/content/params/cipher/encryptUserInfo）
+ *      -> RSA 私钥解密 -> JSON（解密对象同样须含身份键才返回，防第 2 级同型短路）
  *   3) 请求体整体就是 RSA 密文（2048bit -> 256B 二进制）-> 解密 -> JSON
+ *   4) 兜底：第 1 级外层 JSON 对象（无身份键也保留 platform/channel 可提取性）
  * 全部失败 -> null（调用方回退匿名/设备身份）。
  */
 function extractUcenterIdentity(rawBody) {
   if (!rawBody || !rawBody.length) return null;
-  // 1) 明文 JSON
-  let direct = tryIdentityFromText(rawBody.toString("utf8"));
-  if (direct) return direct;
-  // 2) JSON 包密文
-  try {
-    const outer = JSON.parse(rawBody.toString("utf8"));
+  const text = rawBody.toString("utf8");
+  // 1) 明文 JSON（命中且含身份键才直接返回）
+  const direct = tryIdentityFromText(text);
+  if (direct && pickIdentityString(direct)) return direct;
+  // 2) JSON 包密文（第 1 级无身份键时在此继续解密，不再短路）
+  if (direct) {
     for (const k of ["data", "encryptData", "encryptUserInfo", "content", "params", "cipher", "encryptedData", "sign"]) {
-      const v = outer && outer[k];
+      const v = direct[k];
       if (typeof v === "string" && B64_RE.test(v.replace(/\s+/g, ""))) {
-        let b64 = v.replace(/\s+/g, "");
+        const b64 = v.replace(/\s+/g, "");
         try {
           const dec = rsaDecryptSafe(Buffer.from(b64, "base64"));
           const inner = tryIdentityFromText(dec);
-          if (inner) return inner;
-          if (dec && dec.length > 2 && dec[0] !== "{") { /* 解出但非 JSON，继续 */ }
+          if (inner && pickIdentityString(inner)) return inner;
         } catch (e) { /* ignore */ }
       }
     }
-  } catch (e) { /* 外层非 JSON */ }
+  }
   // 3) 整体 RSA 密文
   const dec = rsaDecryptSafe(rawBody);
   if (dec) {
     const inner = tryIdentityFromText(dec);
-    if (inner) return inner;
+    if (inner && pickIdentityString(inner)) return inner;
   }
-  return null;
+  // 4) 兜底：外层 JSON 对象（可能无身份键，但保留 platform/channel 字段）
+  return direct;
 }
 
 function pickIdentityString(obj) {
@@ -165,6 +173,42 @@ async function handleUcenterRequest(req, res, pathname, query) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
   const raw = Buffer.concat(chunks);
+
+  // phase23b 必修缺口 #1（防御）：ucenter logout path 不再签发新 token。
+  // 旧逻辑对 /ucenter-app-server/* 任意 path 一律回 token 信封（含 logout）
+  // -> 退出登录反而新建会话（sessions.json 只增不删的另一面）。
+  // 此处：识别到的会话失效（best-effort：query/body 的 roleToken/token/accessToken，
+  // 解不出则幂等 ok 不建会话），回超集成功信封；X-Proxy-Source 与登录路径区分。
+  if (/logout/i.test(pathname)) {
+    let token = "";
+    try {
+      const q = new URLSearchParams(query || "");
+      token = String(q.get("roleToken") || q.get("token") || q.get("accessToken") || "").trim();
+    } catch (e) { /* query 解析失败 -> 继续 body */ }
+    if (!token) {
+      try {
+        const o = JSON.parse(raw.toString("utf8") || "{}");
+        token = String((o && (o.roleToken || o.token || o.accessToken)) || "").trim();
+      } catch (e) { /* 非 JSON 体 -> 无 token，幂等 ok */ }
+    }
+    const removed = token ? deleteSessionByToken(token) : 0;
+    const body = {
+      meta: { errCode: 0, errMsg: "success" },
+      code: 0,
+      message: "success",
+      data: { ok: true, loggedOut: removed },
+    };
+    const buf = Buffer.from(JSON.stringify(body));
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Content-Length": buf.length,
+      "Access-Control-Allow-Origin": "*",
+      "X-Proxy-Source": "platform-auth-ucenter-logout",
+    });
+    log(`ucenter logout ${req.method} ${pathname} removed=${removed}`);
+    res.end(buf);
+    return;
+  }
 
   // FIX(C1/阶段四): query 优先提取身份。build13/14 cave 登录按钮（tools/patch_build13.py
   // L96/L228 fmtu）发 GET /ucenter-app-server/v1/account/login?accountNum=<账号>&password=<密码>
