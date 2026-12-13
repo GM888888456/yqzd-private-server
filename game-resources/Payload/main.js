@@ -3,15 +3,6 @@
 require('./hortor/polyfill.js');
 // Hortor
 require('./hortor/env.js');
-
-globalThis.__pvtBootMark = function (stage) {
-    try {
-        const base = (globalThis.env && globalThis.env.APP_SERVER) || "http://103.149.93.127:8443";
-        const url = base.replace(/\/$/, "") + "/debug/boot?stage=" + encodeURIComponent(String(stage).slice(0, 48));
-        if (typeof fetch === "function") fetch(url, { method: "GET", cache: "no-store" }).catch(() => {});
-    } catch (_) {}
-};
-globalThis.__pvtBootMark("main-js-enter");
 // Hortor
 require('./hortor/load-manifest.js');
 // Hortor
@@ -33,28 +24,20 @@ System.warmup({
     },
 });
 
-globalThis.__pvtBootMark("system-import-start");
 System.import('./application.4f911.js')
 .then(({ Application }) => {
-    globalThis.__pvtBootMark("application-module-ok");
     return new Application();
 }).then((application) => {
     return System.import('cc').then((cc) => {
-        globalThis.__pvtBootMark("engine-import-ok");
         require('jsb-adapter/engine-adapter.js');
-        const initialized = application.init(cc);
-        globalThis.__pvtBootMark("application-init-ok");
-        return initialized;
+        return application.init(cc);
     }).then(() => {
         // Hortor
         require('./hortor/sdk.js');
         cc.game.onPostBaseInitDelegate.add(() => {
-            globalThis.__pvtBootMark("post-base-init");
             const result = globalThis.fsUtils.readJsonSync(application.settingsPath);
             if (!result || !result.assets) return;
-            globalThis.__pvtBootMark("manifest-start");
             return globalThis.loadManifest().then((overrideSettings) => {
-                globalThis.__pvtBootMark(overrideSettings ? "manifest-ok" : "manifest-null");
                 if (!overrideSettings || !overrideSettings.bundleVers) return;
                 globalThis.builtinVers = Object.assign({}, result.assets.bundleVers);
                 const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])];
@@ -65,23 +48,11 @@ System.import('./application.4f911.js')
                 cc.settings.overrideSettings('assets', 'jsbDownloaderTimeout', 60);
             });
         });
-        globalThis.__pvtBootMark("hsdk-init-start");
         globalThis.HSDK.initPromise = globalThis.HSDK ? globalThis.HSDK.init(globalThis.HSDK.initOpt) : Promise.resolve();
-        return globalThis.HSDK.initPromise.then(
-            () => globalThis.__pvtBootMark("hsdk-init-ok"),
-            (error) => {
-                globalThis.__pvtBootMark("hsdk-init-fail");
-                throw error;
-            }
-        ).finally();
+        return globalThis.HSDK.initPromise.catch().finally();
     }).then(() => {
-        globalThis.__pvtBootMark("application-start");
-        return application.start().then((value) => {
-            globalThis.__pvtBootMark("application-start-ok");
-            return value;
-        });
+        return application.start();
     });
 }).catch((err) => {
-    globalThis.__pvtBootMark("main-catch");
     console.error(err.toString() + ', stack: ' + err.stack);
 });
