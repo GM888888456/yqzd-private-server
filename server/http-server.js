@@ -135,6 +135,21 @@ async function handleHttpRequest(req, res) {
     return sendJson(res, 200, { ok: true, service: "yqzd-private-server", time: Date.now() });
   }
 
+  // ---- 客户端启动阶段回报（只接收固定 stage 标签，不接收账号/设备信息）----
+  if (p === "/debug/boot" && req.method === "GET") {
+    const stage = String(u.searchParams.get("stage") || "");
+    if (!/^[a-z0-9-]{1,48}$/.test(stage)) {
+      res.writeHead(400, { "Cache-Control": "no-store" });
+      return res.end();
+    }
+    log(`[boot] stage=${stage}`);
+    res.writeHead(204, {
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+    });
+    return res.end();
+  }
+
   // ---- 登录认证（HTTP，bon+加密） ----
   if (p === "/login/authuser" || p === "/login/choiceserver") {
     const raw = await readBody(req);
