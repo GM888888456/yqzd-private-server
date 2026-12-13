@@ -84,7 +84,7 @@ def parse_macho(data: bytes):
             raw = data[pos + 8:pos + 24]
             uuid = f"{raw[0:4].hex()}-{raw[4:6].hex()}-{raw[6:8].hex()}-{raw[8:10].hex()}-{raw[10:16].hex()}"
         elif cmd == 0x19:  # LC_SEGMENT_64
-            segname = data[pos + 8:pos + 24].split(b"\\0", 1)[0].decode("ascii")
+            segname = data[pos + 8:pos + 24].split(bytes([0]), 1)[0].decode("ascii")
             vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", data, pos + 24)
             nsects = struct.unpack_from("<I", data, pos + 64)[0]
             if segname == "__TEXT":
@@ -92,7 +92,7 @@ def parse_macho(data: bytes):
             if segname == "__DATA":
                 secpos = pos + 72
                 for _j in range(nsects):
-                    sect = data[secpos:secpos + 16].split(b"\\0", 1)[0].decode("ascii")
+                    sect = data[secpos:secpos + 16].split(bytes([0]), 1)[0].decode("ascii")
                     addr, size = struct.unpack_from("<QQ", data, secpos + 32)
                     if sect == "__const":
                         data_const = (addr, size)
