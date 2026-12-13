@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>AppSDK</string>
+	<key>sdkVersion</key>
+	<string>1.4.0</string>
+	<key>CFBundleVersion</key>
+	<string>10105</string>
+	<key>salt</key>
+	<string>UVwbqSKUCCMUzpypNqhK9BNj6TwOR3TLYzRRpiZcaBW72rCu39mHfYNBB8lRA4fS</string>
+	<key>secret</key>
+	<string>83330d6bcf7e04a2d97592644409d26b</string>
+</dict>
+</plist>

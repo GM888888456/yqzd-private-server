@@ -1,0 +1,64 @@
+"cancelLogin"     = "用户取消登陆";
+
+"protocol"     = "登录/注册即表示同意《用户协议》和《隐私条款》";
+
+"text1"    = "《用户协议》";
+
+"text2"         = "《隐私条款》";
+
+"text3"         = "《隐私政策》";
+
+"alertMsg"        = "请先勾选，同意后在进行登录";
+
+"loginLoading"     = "正在登录...";
+
+"alertMsg1"    = "根据平台相关协议规定，需同意《隐私条款》以及《用户协议》";
+
+"agree"    = "同意";
+
+"exit"     = "退出";
+
+"fistProtocolTitle"     = "用户协议与隐私政策";
+
+"notAgree"       = "不同意";
+
+"payParamError"       = "参数错误";
+
+"createOrderFail"       = "创建支付订单失败";
+
+"notSupportPay"       = "不支持内购";
+
+"cancelPay"       = "取消购买";
+
+"supplementPay"       = "补单成功";
+
+"supplementPayFail"       = "补单失败";
+
+"orderError"       = "订单异常";
+
+"notFindGood"       = "没有查询到该商品";
+
+"applePayError"       = "更新验证信息失败";
+
+"firstProtocolMsg" = "感谢您选择疯狂游戏。为了更好地保障您的个人权益，在使用我们的服务前，请务必审慎的阅读我们《用户协议》与《隐私政策》的全部内容，了解我们对于个人信息的处理规则和申请权限的目的，特别提醒您注意前述协议中关于我们免除自身责任，限制您的权力的相关条款与争议解决方式、司法管辖等内容。同意并接受全部条款后方可开始使用我们的服务。";
+
+
+"cancelLogin" = "用户取消了授权请求";
+
+"loginError" = "用户授权请求错误";
+
+"loginNoResp" = "授权请求响应无效";
+
+"loginCantReust" = "未能处理授权请求";
+
+"loginUnknownError" = "授权请求失败未知原因";
+
+"loginNotRight" = "授权信息不符!";
+
+"loginFail" = "登录失败";
+
+"otherLogin" = "其他登录方式";
+
+"title" = "提示";
+
+"confirm" = "确定";

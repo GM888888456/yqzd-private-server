@@ -1,0 +1,7 @@
+game-resources/Payload/mousegame-mobile.app/Frameworks/AppSDK.framework/AppSDK filter=lfs diff=lfs merge=lfs -text
+game-resources/Payload/mousegame-mobile.app/Frameworks/GDTMobSDK.framework/GDTMobSDK filter=lfs diff=lfs merge=lfs -text
+game-resources/Payload/mousegame-mobile.app/Frameworks/Tquic.framework/Tquic filter=lfs diff=lfs merge=lfs -text
+game-resources/Payload/mousegame-mobile.app/Frameworks/LitemizeSDK.framework/LitemizeSDK filter=lfs diff=lfs merge=lfs -text
+game-resources/Payload/mousegame-mobile.app/mousegame-mobile filter=lfs diff=lfs merge=lfs -text
+game-resources/Payload/mousegame-mobile.app/Assets.car filter=lfs diff=lfs merge=lfs -text
+game-resources/Payload/mousegame-mobile.app/src/cocos-js/cc.eabdf.js filter=lfs diff=lfs merge=lfs -text

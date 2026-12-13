@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SinfPaths</key>
+	<array>
+		<string>SC_Info/mousegame-mobile.sinf</string>
+	</array>
+	<key>SinfReplicationPaths</key>
+	<array>
+		<string>Frameworks/AppSDK.framework/SC_Info/AppSDK.sinf</string>
+		<string>Frameworks/GDTMobSDK.framework/SC_Info/GDTMobSDK.sinf</string>
+		<string>Frameworks/LitemizeSDK.framework/SC_Info/LitemizeSDK.sinf</string>
+		<string>Frameworks/Tquic.framework/SC_Info/Tquic.sinf</string>
+		<string>SC_Info/mousegame-mobile.sinf</string>
+	</array>
+</dict>
+</plist>
