@@ -59,6 +59,10 @@ function handle(cmd, params, ctx) {
     // ---------------- 登录 ----------------
     case "game_rolelogin": {
       // 角色由会话(roleToken)决定；返回角色 + isNew
+      if (!role) {
+        log(`[login] WARN game_rolelogin without role (user=${ctx.username}); returning empty`);
+        return { role: null, isNew: false };
+      }
       const isNew = !role._loggedOnce;
       role._loggedOnce = true;
       log(`[login] user=${ctx.username} role=${role.id} name=${role.name} isNew=${isNew} gold=${role.gold} diamond=${role.diamond}`);
@@ -68,8 +72,16 @@ function handle(cmd, params, ctx) {
       // FIX: System 服务 getSystemConfig RPC（启动流程 s() 在 decodeServerCfg 后调用）
       // 原无 handler -> resp=undefined -> systemConfigDB.setValue(undefined) 下游风险
       return {};
-    case "game_rolelist":
-      return { roles: [], serverList: { groups: [], servers: [] } };
+    case "game_rolelist": {
+      const { userRoles, roles } = require("./state");
+      const ids = (ctx.role && ctx.role.username && userRoles.get(ctx.role.username)) || [];
+      const list = [];
+      for (const rid of ids) {
+        const r = roles.get(rid);
+        if (r) list.push(r.toClientRole());
+      }
+      return { roles: list, serverList: { groups: [{ id: 1, name: "遗弃之地", servers: [{ id: 1, name: "遗弃之地", state: 1 }] }], servers: [] } };
+    }
     case "game_getserverinfo":
       // FIX: 客户端 GameLoginState.s() -> decodeServerCfg() 读 resp.serverInfo.{id,name,openTime,groupId}
       // 原 {subServers:[]} 缺 serverInfo -> parseServerId2Name(r.id) 对 undefined 抛 TypeError
@@ -188,9 +200,9 @@ function handle(cmd, params, ctx) {
 
     // ---------------- 其它常见服务（兜底成功，避免客户端中断） ----------------
     default: {
-      // 未注册 cmd：返回空成功 + 日志（多数 UI 对空奖励静默跳过）
-      log(`[unhandled] cmd=${cmd} user=${ctx.username} params=${JSON.stringify(params).slice(0, 120)}`);
-      return { items: [] };
+      // 未注册 cmd（审计 P1-02）：明确未实现失败，不再伪装空成功
+      log(`[unimplemented] cmd=${cmd} user=${ctx.username} params=${JSON.stringify(params).slice(0, 120)}`);
+      return { code: 2, error: "unimplemented command: " + cmd, items: [] };
     }
   }
 }

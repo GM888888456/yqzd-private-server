@@ -29,9 +29,12 @@ const fs = require("fs");
 const path = require("path");
 const bon = require("./bon");
 const cipher = require("./cipher");
-const { accountManager, createSession, getRoleById } = require("./state");
+const { accountManager, createSession, getRoleById, persistRole, deleteSessionByToken, deleteSessionsByUsername } = require("./state");
 const { executeCommand } = require("./gm-commands");
 const { handleUcenterRequest, handleKmsPublic, platformFallbackEnvelope } = require("./platform-auth");
+const { NAMESPACE: LEGACY_RESOURCE_NAMESPACE, createLegacyResourceHandler } = require("./legacy-resources");
+
+const serveLegacyResource = createLegacyResourceHandler();
 
 const CDN_ORIGIN = process.env.YQZD_CDN_ORIGIN || "https://sw-yqzd-res.hortorgames.com";
 const RESOURCE_ROOT = process.env.YQZD_RESOURCE_ROOT || path.join(__dirname, "..", "resources");
@@ -40,7 +43,7 @@ const RESOURCE_ROOT = process.env.YQZD_RESOURCE_ROOT || path.join(__dirname, "..
 // manifest 中与 env 同名的键拷入 env；保持空可让客户端沿用内置 env.js（已指私服）。
 // bundleVers:{} 使 main.js delegate 的 Object.assign(bundled, {}) 成为 no-op，
 // 客户端继续使用内置 settings.674c3.json 的 bundleVers（main=6585a，对应本地 patched main bundle）。
-const MANIFEST_RESPONSE = { bundleVers: {} };
+const MANIFEST_RESPONSE = {"bundleVers":{"audio":"8ff9b","auto_ui":"fcf40","battle":"c6c21","battle_skill":"8e064","battle_suits":"202ca","bullet":"947f7","common":"e8a72","config":"3953e","effect":"fb63e","feed_res":"12083","feed_v1":"cb87e","feed1":"a5bc8","feed2":"4d7bb","game":"6f563","handbook_icon":"56e73","icons":"4b351","internal":"fb5c6","item_dynamic_res":"65203","main":"6585a","main_bg":"81c92","main_scene":"0e652","monster":"789cb","pet_dynamic_res":"17ded","player":"20578","res_movie_clip":"7c949","res_remote":"50311","resources":"4dec6","season":"33127","ui_achieve":"03c4b","ui_activity":"f89b1","ui_arena":"626fd","ui_battle":"5ea06","ui_common":"aabe6","ui_desire":"fa387","ui_dragon_boat_festival":"5e144","ui_equipment":"61b0d","ui_first_anniv":"1e656","ui_fisher_dead":"33b22","ui_hyakki":"959d4","ui_invitation":"6ec44","ui_legion":"1416f","ui_legion_shipping":"274f5","ui_legion_theater":"66d00","ui_limit_pack":"e7fe9","ui_magic_artifact":"26e76","ui_merge_server":"1aa4e","ui_mine":"64f95","ui_national_festival":"d927c","ui_new_year":"70148","ui_pay_gift":"43d89","ui_pet":"23763","ui_pill":"dc212","ui_platform":"de0f8","ui_prayer":"f4a26","ui_privilege_giving":"a4fb7","ui_royal_battle":"9665b","ui_season":"50dde","ui_season_stage":"57d89","ui_special_evolution":"4840a","ui_spring_festival":"81907","ui_stitch_soul":"27470","ui_time_limit_sign_in":"37fb3","ui_treasure_action":"9c104","ui_walkin":"241e4","ui_weekend":"e8bdf","ui_weekly_activity":"6ca69","ui_wheel":"3f0b0"},"bundleVersion":{"audio":"8ff9b","auto_ui":"fcf40","battle":"c6c21","battle_skill":"8e064","battle_suits":"202ca","bullet":"947f7","common":"e8a72","config":"3953e","effect":"fb63e","feed_res":"12083","feed_v1":"cb87e","feed1":"a5bc8","feed2":"4d7bb","game":"6f563","handbook_icon":"56e73","icons":"4b351","internal":"fb5c6","item_dynamic_res":"65203","main":"6585a","main_bg":"81c92","main_scene":"0e652","monster":"789cb","pet_dynamic_res":"17ded","player":"20578","res_movie_clip":"7c949","res_remote":"50311","resources":"4dec6","season":"33127","ui_achieve":"03c4b","ui_activity":"f89b1","ui_arena":"626fd","ui_battle":"5ea06","ui_common":"aabe6","ui_desire":"fa387","ui_dragon_boat_festival":"5e144","ui_equipment":"61b0d","ui_first_anniv":"1e656","ui_fisher_dead":"33b22","ui_hyakki":"959d4","ui_invitation":"6ec44","ui_legion":"1416f","ui_legion_shipping":"274f5","ui_legion_theater":"66d00","ui_limit_pack":"e7fe9","ui_magic_artifact":"26e76","ui_merge_server":"1aa4e","ui_mine":"64f95","ui_national_festival":"d927c","ui_new_year":"70148","ui_pay_gift":"43d89","ui_pet":"23763","ui_pill":"dc212","ui_platform":"de0f8","ui_prayer":"f4a26","ui_privilege_giving":"a4fb7","ui_royal_battle":"9665b","ui_season":"50dde","ui_season_stage":"57d89","ui_special_evolution":"4840a","ui_spring_festival":"81907","ui_stitch_soul":"27470","ui_time_limit_sign_in":"37fb3","ui_treasure_action":"9c104","ui_walkin":"241e4","ui_weekend":"e8bdf","ui_weekly_activity":"6ca69","ui_wheel":"3f0b0"}};
 
 const MIME = {
   ".json": "application/json", ".js": "application/javascript", ".png": "image/png",
@@ -80,17 +83,35 @@ function readBody(req) {
     req.on("error", () => resolve(Buffer.alloc(0)));
   });
 }
-function sendJson(res, code, obj) {
+function sendJson(res, code, obj, extraHeaders) {
   const b = Buffer.from(JSON.stringify(obj));
-  res.writeHead(code, { "Content-Type": "application/json", "Content-Length": b.length, "Access-Control-Allow-Origin": "*" });
+  res.writeHead(code, { "Content-Type": "application/json", "Content-Length": b.length, "Access-Control-Allow-Origin": "*", ...(extraHeaders || {}) });
   res.end(b);
 }
 
 // 认证：平台/账号 token -> 私服账号 -> 会话 roleToken
 function handleAuthUser(params) {
   // 客户端平台登录信息（platformId / encryptUserInfo / device）映射为账号
-  const platformId = (params && (params.platformId || params.platformid || params.uid)) || "";
-  const encUser = (params && (params.encryptUserInfo || params.userInfo)) || "";
+  let platformId = (params && (params.platformId || params.platformid || params.uid)) || "";
+  let encUser = (params && (params.encryptUserInfo || params.userInfo)) || "";
+  // FIX(C2/阶段四): 客户端把 encryptUserInfo 放在 info 字段（login-manager：
+  // f.authUser({platform:…, info:u, …, platformId:o})，u=JSON.stringify(encryptUserInfo)，
+  // 含 {encryptCombUser, platformId}）。旧实现只读 encryptUserInfo/userInfo 字段名 ->
+  // 匹配失败；叠加真机 getLoginInfo 成功但 platformId 空（已知 bug #4）->
+  // token="anon_"+Date.now() 每次登录随机（模拟真实客户端参数复现：anon_17971309907/
+  // anon_17971309970 随时间戳变）-> 每次登录新建账号+角色，进度丢失、角色表膨胀。
+  // 解析 info（JSON 字符串或对象）取 platformId/encryptCombUser；与 C3（客户端假身份
+  // 补全）联动，此为服务端兜底，双保险。解析失败/缺失 -> 维持原 anon 兜底（不 500）。
+  if ((!platformId || !encUser) && params && params.info != null) {
+    let infoObj = null;
+    try {
+      infoObj = (typeof params.info === "string") ? JSON.parse(params.info) : params.info;
+    } catch (e) { infoObj = null; /* info 非 JSON -> 忽略 */ }
+    if (infoObj && typeof infoObj === "object") {
+      if (!platformId && infoObj.platformId) platformId = String(infoObj.platformId);
+      if (!encUser) encUser = infoObj.encryptCombUser ? String(infoObj.encryptCombUser) : JSON.stringify(infoObj);
+    }
+  }
   const token = String(platformId || encUser || "anon_" + Date.now());
   const mapRes = accountManager.mapPlatformToken(token, params && params.platform);
   const username = mapRes.username;
@@ -103,6 +124,63 @@ function handleAuthUser(params) {
   };
 }
 
+/**
+ * 退出登录（phase23b 必修缺口 #1 真实现，/api/account/logout|/logout|/api/logout 共用）。
+ *
+ * 旧行为（实测，prod server.log）：三端点均无匹配路由 -> 落文末通用 POST 兜底
+ * （92B 超集信封 + X-Proxy-Source:platform-fallback）-> 客户端以为退出成功，
+ * roleToken 实际永久有效，sessions.json 只增不删（实测 24 会话无删除）。
+ *
+ * 新行为：
+ *   1) roleToken 定位（优先序：body.roleToken/token/accessToken -> query roleToken/token
+ *      -> Authorization: Bearer）-> state.deleteSessionByToken：删 sessions Map
+ *      （含指向同一会话的别名 token）+ 原子落盘 sessions.json。
+ *   2) 无 token -> username+password（verify 通过）-> deleteSessionsByUsername
+ *      删该账号全部会话；仅 username 无密码 -> 不删（防未授权登出），仍回幂等 ok。
+ *   3) 幂等：未命中任何会话也回 200 ok（loggedOut:0），不泄露账号存在性。
+ * 响应为超集信封（BTRequestManager 看 code==0、AppSDK 看 meta.errCode==0 均过），
+ * X-Proxy-Source:platform-auth-logout —— 与 platform-fallback（兜底掩盖）区分，
+ * access log 可直接核对「真实实现而非兜底」。
+ * 数据保护：仅删会话；accounts/roles 零触碰（再登录复用同账号同角色）。
+ */
+async function handleLogoutRequest(req, res, u) {
+  const raw = await readBody(req);
+  let body = {};
+  try { body = JSON.parse(raw.toString("utf8") || "{}"); } catch (e) { /* 非 JSON 体 -> 仅从 query/header 取 token */ }
+  let token = String((body && (body.roleToken || body.token || body.accessToken)) || "").trim();
+  let via = token ? "body" : "none";
+  if (!token) {
+    token = String(u.searchParams.get("roleToken") || u.searchParams.get("token") || "").trim();
+    if (token) via = "query";
+  }
+  if (!token) {
+    const m = String(req.headers["authorization"] || "").match(/^Bearer\s+(.+)$/i);
+    if (m) { token = m[1].trim(); via = "bearer"; }
+  }
+  let removed = 0;
+  if (token) {
+    removed = deleteSessionByToken(token);
+  } else {
+    const username = String((body && body.username) || u.searchParams.get("username") || "").trim();
+    if (username) {
+      const password = (body && body.password != null) ? String(body.password) : null;
+      if (password === null) {
+        via = "username:nopass"; // 无密码不可验证 -> 不删（防仅凭 username 的未授权登出）
+      } else {
+        const v = accountManager.verify(username, password);
+        via = v.ok ? "username" : "username:badpass";
+        if (v.ok) removed = deleteSessionsByUsername(username);
+      }
+    }
+  }
+  log(`logout ${req.method} ${req.url} via=${via} removed=${removed}`);
+  return sendJson(res, 200, {
+    ok: true, loggedOut: removed,
+    code: 0, message: "success", result: {}, data: { ok: true, loggedOut: removed },
+    meta: { errCode: 0, errMsg: "success" },
+  }, { "X-Proxy-Source": "platform-auth-logout" });
+}
+
 async function handleHttpRequest(req, res) {
   const u = new URL(req.url, "http://localhost");
   const p = u.pathname;
@@ -110,21 +188,51 @@ async function handleHttpRequest(req, res) {
   // ---- 全量访问日志（Phase1-T2 可观测性：manifest/资源/平台/登录每条都可见）----
   // finish 时 res.getHeaders() 已清空 -> 在 writeHead 时抓取 X-Proxy-Source
   let proxySource = "";
+  let responseBytes = "";
+  let responseType = "";
   const origWriteHead = res.writeHead.bind(res);
   res.writeHead = function (statusCode, headers, ...rest) {
-    if (headers && typeof headers === "object" && headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
+    if (headers && typeof headers === "object") {
+      if (headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
+      if (headers["Content-Length"] !== undefined) responseBytes = String(headers["Content-Length"]);
+      if (headers["Content-Type"]) responseType = String(headers["Content-Type"]);
+    }
     return origWriteHead(statusCode, headers, ...rest);
   };
   res.on("finish", () => {
-    try { log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}`); } catch (_) {}
+    try {
+      log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}${responseBytes ? " bytes=" + responseBytes : ""}${responseType ? " type=" + responseType : ""}`);
+    } catch (_) {}
   });
 
   // CORS 预检
   if (req.method === "OPTIONS") { res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST,GET,OPTIONS", "Access-Control-Allow-Headers": "*" }); return res.end(); }
 
+  // Isolated legacy mirror. Match the raw path before URL normalization and
+  // never let this namespace fall through to the shared CDN or auth handlers.
+  const rawPath = req.url.split("?", 1)[0];
+  if (rawPath.startsWith(LEGACY_RESOURCE_NAMESPACE) || p.startsWith(LEGACY_RESOURCE_NAMESPACE)) {
+    return serveLegacyResource(req, res, rawPath);
+  }
+
   // ---- 健康检查 ----
   if (p === "/health" || p === "/") {
     return sendJson(res, 200, { ok: true, service: "yqzd-private-server", time: Date.now() });
+  }
+
+  // ---- 客户端启动阶段回报（只接收固定 stage 标签，不接收账号/设备信息）----
+  if (p === "/debug/boot" && req.method === "GET") {
+    const stage = String(u.searchParams.get("stage") || "");
+    if (!/^[a-z0-9-]{1,48}$/.test(stage)) {
+      res.writeHead(400, { "Cache-Control": "no-store" });
+      return res.end();
+    }
+    log(`[boot] stage=${stage}`);
+    res.writeHead(204, {
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+    });
+    return res.end();
   }
 
   // ---- 登录认证（HTTP，bon+加密） ----
@@ -146,6 +254,13 @@ async function handleHttpRequest(req, res) {
     const out = encodeHttpFrame(respFrame, encoding);
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": out.length });
     return res.end(out);
+  }
+
+  // ---- 退出登录（phase23b 必修缺口 #1：真实现，不再被通用 POST 兜底 200 掩盖） ----
+  // 三端点统一入口（见 handleLogoutRequest 注释）；必须置于 /api/account/ 前缀块之前，
+  // 否则 /api/account/logout 会落该块内无匹配分支继续下坠到通用兜底（旧缺陷路径）。
+  if (p === "/logout" || p === "/api/logout" || p === "/api/account/logout") {
+    return await handleLogoutRequest(req, res, u);
   }
 
   // ---- 账号体系 API（JSON） ----
@@ -178,6 +293,7 @@ async function handleHttpRequest(req, res) {
     const role = getOrCreateRole(r.username);
     const cmdText = body.command || body.text || "";
     const result = executeCommand(role, cmdText.startsWith("/") ? cmdText : "/" + cmdText, { username: r.username, log });
+    persistRole(role);
     log(`[GM-http] user=${r.username} cmd=${cmdText} -> ${result.message}`);
     return sendJson(res, 200, { ok: result.handled, message: result.message, items: result.items, role: role.toClientRole() });
   }
@@ -228,15 +344,29 @@ async function handleHttpRequest(req, res) {
   for (const [prefix, host] of Object.entries(PLATFORM_PROXY)) {
     if (p.startsWith(prefix)) {
       log(`[platform] ${req.method} ${p} -> 回源 ${host}`);
+      const proxyBody = (req.method === "POST" || req.method === "PUT" || req.method === "PATCH")
+        ? await readBody(req) : undefined;
+      const proxyHeaders = { Authorization: req.headers.authorization, "Content-Type": req.headers["content-type"] };
       try {
-        const up = await fetch(host + p + (u.search || ""), { method: req.method === "HEAD" ? "HEAD" : "GET", redirect: "follow" });
+        const up = await fetch(host + p + (u.search || ""), { method: req.method === "OPTIONS" ? "GET" : req.method, redirect: "follow", headers: proxyHeaders, body: proxyBody });
         // build8: 回源非 200（如官方 404 /sapi/test）-> 通用成功兜底，不透传错误状态
         // （BTRequestManager 按响应判失败 -> 计数器 -> showNoNetworkAlert 弹窗链）
         if (up.status !== 200) {
-          log(`[platform-fallback] ${req.method} ${p} 回源 ${host} -> ${up.status} -> 通用成功`);
-          const b = Buffer.from(JSON.stringify(platformFallbackEnvelope()));
-          res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length, "X-Proxy-Source": "platform-fallback" });
-          return res.end(req.method === "HEAD" ? undefined : b);
+          // GET: 兼容兜底（历史 HSDK 探测依赖）；POST/PUT/PATCH: 保留失败状态（审计 P0-03）
+          const isRead = req.method === "GET" || req.method === "HEAD";
+          if (isRead) {
+            log(`[platform-fallback] ${req.method} ${p} 回源 ${host} -> ${up.status} -> 通用成功`);
+            const b = Buffer.from(JSON.stringify(platformFallbackEnvelope()));
+            res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length, "X-Proxy-Source": "platform-fallback" });
+            return res.end(req.method === "HEAD" ? undefined : b);
+          }
+          log(`[platform-upstream-error] ${req.method} ${p} 回源 ${host} -> ${up.status}`);
+          const errBody = Buffer.from(JSON.stringify({
+            meta: { errCode: 502, errMsg: "upstream error" },
+            code: 502, message: "upstream error", data: null, result: {},
+          }));
+          res.writeHead(up.status, { "Content-Type": "application/json", "Content-Length": errBody.length, "X-Proxy-Source": "platform-error" });
+          return res.end(errBody);
         }
         const buf = Buffer.from(await up.arrayBuffer());
         // build9: 回源 200 但业务信封出错（meta.errCode!=0，如 community-server「参数错误」、
@@ -256,28 +386,32 @@ async function handleHttpRequest(req, res) {
         res.writeHead(up.status, { "Content-Type": up.headers.get("content-type") || "application/json", "Content-Length": outBuf.length, "X-Proxy-Source": "platform-cdn" });
         return res.end(req.method === "HEAD" ? undefined : outBuf);
       } catch (e) {
-        // 回源失败 -> 通用成功兜底（HSDB 多数接口仅需 200）
-        const b = Buffer.from(JSON.stringify(platformFallbackEnvelope()));
-        res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length, "X-Proxy-Source": "platform-fallback" });
-        return res.end(b);
+        const isRead = req.method === "GET" || req.method === "HEAD";
+        if (isRead) {
+          const b = Buffer.from(JSON.stringify(platformFallbackEnvelope()));
+          res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length, "X-Proxy-Source": "platform-fallback" });
+          return res.end(b);
+        }
+        log(`[platform-upstream-unreachable] ${req.method} ${p}: ${String(e).slice(0, 120)}`);
+        const errBody = Buffer.from(JSON.stringify({
+          meta: { errCode: 504, errMsg: "upstream unreachable" },
+          code: 504, message: "upstream unreachable", data: null, result: {},
+        }));
+        res.writeHead(504, { "Content-Type": "application/json", "Content-Length": errBody.length, "X-Proxy-Source": "platform-unreachable" });
+        return res.end(errBody);
       }
     }
   }
 
-  // ---- manifest（热更清单）----
-  // 客户端请求 <APP_CDN>/manifest/ios/<APP_VERSION>.json。
-  // 旧行为（404 + JSON 体）有致命 bug：hortor/load-manifest.js 的 fetch 不检查 v.ok，
-  // 404 体被 v.json() 解析成 {error:...}（truthy）→ main.js onPostBaseInitDelegate 里
-  // Object.keys(overrideSettings.bundleVers) 对 undefined 抛 TypeError → Promise.all reject
-  // → cc.game.init() 链 reject → cc.game.run() 永不执行 → 游戏卡死无法初始化。
-  // 修复：回 200 + {"bundleVers":{}}——bundleVers 非 env 键（env 不被覆盖），
-  // Object.keys({})=[] → remoteBundles/bundleVers 维持内置 settings.674c3.json（含本地
-  // patched main bundle 6585a），delegate 正常走完（builtinVers 置位 + jsbDownloaderTimeout=60），
-  // 与官方清单可达时的行为一致，且不会把客户端引向官方 bundle 版本（丢 fakeonline patch）。
+  // The 1.0.7 base identifies itself as 0.1.12 in env.js. Its boot code adds
+  // every manifest key to remoteBundles, so even its own full bundle map
+  // would turn packaged assets into remote downloads. Return no overrides.
+  // Keep the newer client's manifest unchanged.
   if (p.startsWith("/manifest/") || p.startsWith("/ios/manifest")) {
-    const body = Buffer.from(JSON.stringify(MANIFEST_RESPONSE));
+    const isLegacy107 = p === "/ios/manifest/ios/0.1.12.json" || p === "/manifest/ios/0.1.12.json";
+    const body = Buffer.from(JSON.stringify(isLegacy107 ? { bundleVers: {} } : MANIFEST_RESPONSE));
     res.writeHead(200, { "Content-Type": "application/json", "Content-Length": body.length, "Cache-Control": "no-cache" });
-    return res.end(body);
+    return res.end(req.method === "HEAD" ? undefined : body);
   }
 
   // ---- 资源下发（本地优先 + CDN 回源） ----
@@ -290,9 +424,12 @@ async function handleHttpRequest(req, res) {
   // 在运行时拼接 path，静态前缀无法穷举；未匹配 POST 记日志 + 回通用成功
   // （HSDB 多数接口仅需 200 + code:0；避免 errCode!=0 计入 HTTP 失败 -> 弹窗触发点 b）。
   if (req.method === "POST") {
-    log(`[platform-fallback] POST ${p} -> 通用成功`);
-    const b = Buffer.from(JSON.stringify(platformFallbackEnvelope()));
-    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length, "X-Proxy-Source": "platform-fallback" });
+    log(`[platform-unimplemented] POST ${p} body=${(req.headers['content-length'] || 0)}B -> 404 UNIMPLEMENTED`);
+    const b = Buffer.from(JSON.stringify({
+      meta: { errCode: 40401, errMsg: "unimplemented platform endpoint" },
+      code: 40401, message: "unimplemented", data: null, result: {},
+    }));
+    res.writeHead(404, { "Content-Type": "application/json", "Content-Length": b.length, "X-Proxy-Source": "unimplemented" });
     return res.end(b);
   }
 
@@ -325,7 +462,12 @@ async function serveResource(req, res, p) {
   }
   // 本地未命中 -> 回源官方 CDN（用原始路径 p，保持客户端只连私服）
   try {
-    const upstream = await fetch(CDN_ORIGIN + p, { method: req.method === "HEAD" ? "HEAD" : "GET", redirect: "follow" });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 4000);
+    let upstream;
+    try {
+      upstream = await fetch(CDN_ORIGIN + p, { method: req.method === "HEAD" ? "HEAD" : "GET", redirect: "follow", signal: ctl.signal });
+    } finally { clearTimeout(timer); }
     const buf = Buffer.from(await upstream.arrayBuffer());
     const ext = path.extname(p).toLowerCase();
     res.writeHead(upstream.status, { "Content-Type": MIME[ext] || upstream.headers.get("content-type") || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": "public, max-age=3600", "X-Proxy-Source": "cdn" });

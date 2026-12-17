@@ -204,10 +204,10 @@ async function main() {
   f = await ws.send("oim_sendmsg", { content: "/diamond 666", msg: { content: "/diamond 666" } });
   check("oim GM code=0", f.code === 0, f.code);
 
-  // ---- T9: 未注册 cmd 兜底不崩 ----
+  // ---- T9: 未注册 cmd 明确失败（审计 P1-02：不再伪装空成功） ----
   console.log("\n[T9] 未注册 cmd 兜底");
   f = await ws.send("activity_getwheel", { activityId: 1 });
-  check("未知 cmd 返回 code=0 不崩", f && f.code === 0, f && f.code);
+  check("未知 cmd 返回 code=2 明确失败", f && f.code === 2, f && f.code);
 
   ws.close();
   console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);

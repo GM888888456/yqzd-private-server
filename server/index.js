@@ -19,7 +19,7 @@ const { attachWebSocket } = require("./ws-server");
 const { createHttpHandler } = require("./http-server");
 const protocol = require("./protocol");
 const { handle } = require("./handlers");
-const { accountManager, createSession, getSessionByToken, getRoleById, getOrCreateRole } = require("./state");
+const { accountManager, createSession, getSessionByToken, getRoleById, getOrCreateRole, persistRole, persistSessions } = require("./state");
 
 const PORT = parseInt(process.env.PORT || "8443", 10);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -28,7 +28,24 @@ const LOG_REQUESTS = process.env.LOG_REQUESTS !== "0";
 function ts() { return new Date().toISOString().slice(11, 23); }
 function log(...a) { console.log(ts(), ...a); }
 
-let serverSeq = 0;
+// FIX(D1/阶段四): 全局 serverSeq -> per-roleToken seq 映射。
+// 客户端 RecvQueue（o4e-core bundle Le.prototype.enqueue）要求响应 seq 逐连接连续：
+//   seq<=_seq 丢弃；seq>_seq+1 throw "over seq" -> addResp catch -> badResp++ ->
+//   changeStateOnError -> Reconnecting -> cleanWS(默认 close 1000) -> isRestore=1 重连
+//   -> restore 重发 rolelogin -> 服务器再回跳号 seq -> 再 throw -> 无限循环（卡 100%）。
+// 旧实现模块级 `let serverSeq=0` 跨连接共享、永不重置：每条新连接首响应即跳号（实锤复现）。
+// 续号规则（与客户端语义对齐）：
+//   1) 重连带 &ack=N（isRestore=1，N=客户端 RecvQueue 最后收到的 seq）：从 N+1 续号。
+//      ack 是客户端进度的权威下限——服务器重启丢 map 时，客户端 ack 是唯一续号依据；
+//      且 ack 恒 <= map 值（客户端只可能收到已发出的号），以 ack 为准可覆盖
+//      「服务器已发出但客户端未收到」的在途丢包场景（此时从 ack+1 重发，
+//      客户端 _sndQueue.restore 会重发未确认 RPC，无副作用）。
+//   2) 无 ack 但同 seqKey 已有发号记录（同 roleToken 重连/模拟续连）：从记录续号。
+//   3) 新 roleToken（无记录、无 ack）：从 1 起（客户端 RecvQueue 新建，_seq=0）。
+// 匿名连接（无 roleToken）用 "@conn:<id>" 独立键，避免跨连接共享计数器互相跳号；
+// onClose 时删除，防无限增长。roleToken 键保留（供重连续号；数量=历史会话数，有界）。
+// 纯内存映射，不落盘（data/ 零风险；服务器重启后由客户端 ack 兜底续号）。
+const roleSeqMap = new Map();
 
 const httpServer = http.createServer(createHttpHandler());
 
@@ -40,16 +57,31 @@ const ws = attachWebSocket(httpServer, {
     let connParam = {};
     try { connParam = JSON.parse(conn.query.p || "{}"); } catch (e) {}
     const roleToken = connParam.roleToken || "";
+    // FIX(D1): 每连接 seq 基线。seqKey: roleToken（重连续号）或匿名连接独立键。
+    const seqKey = roleToken || ("@conn:" + conn.id);
+    const hasAck = conn.query.ack !== undefined && String(conn.query.ack) !== "";
+    const clientAck = parseInt(conn.query.ack || "0", 10) || 0;
+    conn.meta.seqKey = seqKey;
+    // 带 ack（isRestore=1 重连）：以客户端 RecvQueue 进度为权威下限；
+    // 无 ack：新 roleToken 从 0 起（首响应 seq=1），同 roleToken 有记录则续号。
+    conn.meta.seqBase = hasAck ? clientAck : (roleSeqMap.get(seqKey) || 0);
     let session = getSessionByToken(roleToken);
+    if (!session && roleToken) {
+      // 严格模式（审计 P1-01）：未知 roleToken 不再静默降级为 ws_ 身份，立即拒绝连接。
+      log(`[ws-auth] REJECT unknown roleToken=${String(roleToken).slice(0, 12)} user=${conn.meta.username || "-"} conn=${conn.id}`);
+      conn.meta.seqKey = "@reject:" + conn.id;
+      try { conn.socket.destroy(); } catch (e) {}
+      return;
+    }
     if (!session) {
-      // 直连/未经 authUser：以 roleToken 为身份建账号+会话，并把客户端 token 绑定到会话
-      const uname = "ws_" + String(roleToken || "anon").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "ws_anon";
-      accountManager.mapPlatformToken(roleToken || uname, "ws");
-      session = createSession(uname).session;   // FIX: createSession 返回 {roleToken,session,role} 包装，取 .session（原 bug：赋包装对象 -> username/roleId undefined -> handler TypeError）
-      if (roleToken) { conn.meta.clientRoleToken = roleToken; }
-      // 让客户端持有的 roleToken 也能命中该会话
-      const aliasToken = roleToken || session.roleToken;
+      // 无 token（显式匿名调试入口）：才建 ws_anon 会话
+      const uname = "ws_anon";
+      accountManager.mapPlatformToken(uname, "ws");
+      session = createSession(uname).session;
+      conn.meta.anonymous = true;
+      const aliasToken = session.roleToken;
       require("./state").sessions.set(aliasToken, session);
+      persistSessions();
     }
     const role = getRoleById(session.roleId);
     conn.meta.session = session;
@@ -96,10 +128,22 @@ const ws = attachWebSocket(httpServer, {
         respData = { items: [] };
       }
     } catch (e) {
-      log(`[ws] handler error cmd=${cmd}: ${e}`);
-      respData = { items: [] }; code = 0;
+      log(`[ws] handler EXCEPTION cmd=${cmd} role=${role ? role.id : "-"}: ${e && e.stack || e}`);
+      respData = { items: [] };
+      code = 2; error = "internal handler error: " + String(e && e.message || e).slice(0, 80);
     }
-    const seq = ++serverSeq;
+    // 每次业务 RPC 后保存权威角色状态；崩溃/重启不再丢失进度。
+    if (role) {
+      try { persistRole(role); }
+      catch (e) { log(`[state] persist role ${role.id} failed: ${e}`); }
+    }
+    // FIX(D1): per-connection 续号（原 ++serverSeq 全局共享 -> 新连接首响应跳号）。
+    // 每条业务响应递增本连接 seqBase，并把最大值写回 roleSeqMap 供同 roleToken 重连续号。
+    const seq = ++conn.meta.seqBase;
+    if (conn.meta.seqKey) {
+      const prevMax = roleSeqMap.get(conn.meta.seqKey) || 0;
+      if (seq > prevMax) roleSeqMap.set(conn.meta.seqKey, seq);
+    }
     const outFrame = {
       cmd,
       resp: frame.seq || 0,     // 关联请求 seq（客户端 doReceive 以 resp===sendMsg.seq 回调）
@@ -118,6 +162,9 @@ const ws = attachWebSocket(httpServer, {
   },
 
   onClose(conn) {
+    // FIX(D1): 匿名连接（@conn: 键）断开即清理，防 roleSeqMap 无限增长；
+    // roleToken 键保留（同 roleToken 重连续号依据）。
+    if (conn.meta.seqKey && String(conn.meta.seqKey).startsWith("@conn:")) roleSeqMap.delete(conn.meta.seqKey);
     const cc = conn.meta.closeCode !== undefined ? ` closeCode=${conn.meta.closeCode} reason=${JSON.stringify(conn.meta.closeReason || "")}` : " closeCode=(transport,无close帧)";
     log(`[ws] close id=${conn.id} user=${conn.meta.username} role=${conn.meta.role ? conn.meta.role.id : "-"}${cc}`);
   },
@@ -157,4 +204,4 @@ httpServer.listen(PORT, HOST, () => {
 
 httpServer.on("error", (e) => { log("server error", e); process.exit(1); });
 
-module.exports = { httpServer, ws };
+module.exports = { httpServer, ws, roleSeqMap };
