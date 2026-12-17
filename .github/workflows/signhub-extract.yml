@@ -36,18 +36,19 @@ jobs:
               b={'id':'LjLb','token':tok,'request_id':rid}; b.update(extra)
               r=post(path,b); out[name]=r
               s=json.dumps(r)
-              m=re.search(r'https?://[^"\s]+?\.(?:ipa|apk|plist)[^"\s]*',s)
+              m=re.search(r'https?://[^"\s]+',s)
               if m:
                   open('signhub_url.txt','w').write(m.group(0))
                   print('URL FOUND:',m.group(0))
                   break
               time.sleep(1)
           open('signhub_result.json','w').write(json.dumps(out,ensure_ascii=False,indent=1))
+          print('RESULT_DUMP_BEGIN');print(json.dumps(out,ensure_ascii=False));print('RESULT_DUMP_END')
           PY
       - name: Commit result
         run: |
           git config user.name 'signhub-bot'
           git config user.email 'bot@yqzd.local'
-          git add signhub_url.txt signhub_result.json 2>/dev/null || true
+          for f in signhub_url.txt signhub_result.json; do [ -f "$f" ] && git add "$f"; done
           git commit -m 'chore: signhub extraction result' || echo 'nothing to commit'
           git push
