@@ -31,13 +31,18 @@ jobs:
               print('cookie GET warn:',repr(e)[:80])
           time.sleep(1)
           out={}
-          for name,path,extra in [('package_plain','/api/pc-downloader/package',{}),
-                                  ('package_ext','/api/pc-downloader/package',{'installer':'external'}),
-                                  ('package_raw','/api/pc-downloader/package',{'raw':1}),
-                                  ('ticket','/api/downloader/ticket',{}),
-                                  ('geturl','/api/geturl',{})]:
+          variants=[('package_plain','/api/pc-downloader/package',{}),
+                    ('pc_ticket','/api/pc-downloader/ticket',{}),
+                    ('ticket','/api/downloader/ticket',{}),
+                    ('geturl','/api/geturl',{}),
+                    ('geturl_scene','/api/geturl',{'scene':'download'}),
+                    ('task_status','/api/downloader/task/status',{})]
+          for i in range(3):
+              variants.append((f'downapp_{i}','/api/downapp',{}))
+          for name,path,extra in variants:
               b={'id':'LjLb','token':tok,'request_id':rid}; b.update(extra)
               r=post(path,b); out[name]=r
+              time.sleep(0.8)
               s=json.dumps(r)
               m=re.search(r'https?://[^"\s]+',s)
               if m:
