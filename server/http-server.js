@@ -449,6 +449,22 @@ async function handleHttpRequest(req, res) {
     return res.end(b);
   }
 
+  // ---- Optional client auxiliary protocols (local fallbacks, no 404 error paths) ----
+  if (req.method === "GET" || req.method === "HEAD") {
+    // Watermark resource /ios/5/wm/... -> 1x1 transparent PNG
+    if (/^\/ios\/5\/wm\//.test(p)) {
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+      res.writeHead(200, { "Content-Type": "image/png", "Content-Length": png.length, "Cache-Control": "public, max-age=86400" });
+      return res.end(req.method === "HEAD" ? undefined : png);
+    }
+    // Baidu location SDK -> generic success envelope
+    if (/^\/ios\/baidu\/lbs-geolocation/.test(p)) {
+      const b = Buffer.from(JSON.stringify({ status: 0, message: "Success", result: { city: "上海", loc: { name: "private", lat: 31.23, lng: 121.47 } } }));
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length });
+      return res.end(req.method === "HEAD" ? undefined : b);
+    }
+  }
+
   sendJson(res, 404, { error: "not found", path: p });
 }
 
