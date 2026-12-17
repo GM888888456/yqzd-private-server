@@ -430,6 +430,15 @@ async function handleHttpRequest(req, res) {
     return res.end(req.method === "HEAD" ? undefined : body);
   }
 
+  // ---- 客户端启动诊断上报（/bootlog）----
+  if (p.startsWith("/bootlog")) {
+    const q = u.search || "";
+    log(`[bootlog] ${q}`);
+    const b = Buffer.from(JSON.stringify({ ok: true }));
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length });
+    return res.end(b);
+  }
+
   // ---- 玩家注册页（/enroll）：仿主流私服注册卡片，POST /api/account/register ----
   if ((p === "/enroll" || p === "/enroll/") && (req.method === "GET" || req.method === "HEAD")) {
     const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">
