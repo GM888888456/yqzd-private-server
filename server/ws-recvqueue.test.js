@@ -23,6 +23,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const http = require("node:http");
 
 // ---- 隔离环境：临时数据目录 + 随机端口（必须在 require 服务端之前设置）----
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "yqzd-ws-recvqueue-"));
@@ -103,6 +104,26 @@ function connect(port, roleToken, opts = {}) {
   });
 }
 
+
+/** Strict-mode: obtain a REAL session roleToken via HTTP before WS connect. */
+async function newSessionToken(port) {
+  const uname = "d1_" + Math.random().toString(36).slice(2);
+  const post = (path, body) => new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path, method: "POST", headers: { "Content-Type": "application/json", Connection: "close" } }, res => {
+      const chunks = [];
+      res.on("data", c => chunks.push(c));
+      res.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString())); } catch (e) { reject(e); } });
+    });
+    req.on("error", reject);
+    req.write(JSON.stringify(body));
+    req.end();
+  });
+  await post("/api/account/register", { username: uname, password: "pw1" });
+  const login = await post("/api/account/login", { username: uname, password: "pw1" });
+  if (!login.roleToken) throw new Error("no roleToken from login");
+  return login.roleToken;
+}
+
 const clients = [];
 function track(c) { clients.push(c); return c; }
 
@@ -114,7 +135,7 @@ test.after(() => {
 
 test("D1-a 新 roleToken：首响应 seq=1，后续连续（旧全局 seq 此处必跳号）", async () => {
   const port = await listenPort();
-  const token = "d1a_" + Date.now();
+  const token = await newSessionToken(port);
   const c = track(await connect(port, token));
   const f1 = await c.send("game_rolelogin", {});
   assert.equal(f1.seq, 1, "新 roleToken 首响应必须 seq=1（客户端 RecvQueue _seq=0）");
@@ -128,7 +149,7 @@ test("D1-a 新 roleToken：首响应 seq=1，后续连续（旧全局 seq 此处
 
 test("D1-b 同 roleToken 重连（无 ack，RecvQueue 跨重连保留）：续号不跳", async () => {
   const port = await listenPort();
-  const token = "d1b_" + Date.now();
+  const token = await newSessionToken(port);
   const queue = new RecvQueue(); // 模拟真实客户端：重连时 _recQueue 实例保留、_seq 不清零
   const c1 = track(await connect(port, token, { queue }));
   await c1.send("game_rolelogin", {});   // seq=1
@@ -146,8 +167,9 @@ test("D1-b 同 roleToken 重连（无 ack，RecvQueue 跨重连保留）：续�
 
 test("D1-c 两连接并发 interleaving：各自连续（旧全局 seq 共享计数器必致一方跳号）", async () => {
   const port = await listenPort();
-  const cA = track(await connect(port, "d1ca_" + Date.now()));
-  const cB = track(await connect(port, "d1cb_" + Date.now()));
+  const [tokA, tokB] = await Promise.all([newSessionToken(port), newSessionToken(port)]);
+  const cA = track(await connect(port, tokA));
+  const cB = track(await connect(port, tokB));
   // 交替发送（interleaving）：旧实现下响应 seq 交错分配，任一方的 RecvQueue 都会 throw
   for (let i = 0; i < 3; i++) {
     await Promise.all([cA.send("game_rolelogin", {}), cB.send("game_rolelogin", {})]);
@@ -161,7 +183,7 @@ test("D1-c 两连接并发 interleaving：各自连续（旧全局 seq 共享计
 
 test("D1-d 服务器重启（roleSeqMap 清空）后带 &ack=N 重连：从 N+1 续号", async () => {
   const port = await listenPort();
-  const token = "d1d_" + Date.now();
+  const token = await newSessionToken(port);
   const queue = new RecvQueue();
   const c1 = track(await connect(port, token, { queue }));
   for (let i = 0; i < 3; i++) await c1.send("game_rolelogin", {});  // seq 1..3, map=3
@@ -180,7 +202,7 @@ test("D1-d 服务器重启（roleSeqMap 清空）后带 &ack=N 重连：从 N+1 
 
 test("D1-e 在途丢包（服务器已发号 > 客户端已收，map>ack）：以客户端 ack 为权威续号", async () => {
   const port = await listenPort();
-  const token = "d1e_" + Date.now();
+  const token = await newSessionToken(port);
   const queue = new RecvQueue(); // _seq 停在 1
   const c1 = track(await connect(port, token, { queue }));
   await c1.send("game_rolelogin", {});            // seq=1
