@@ -221,7 +221,8 @@ async function handleHttpRequest(req, res) {
   }
 
   // ---- 客户端启动阶段回报（只接收固定 stage 标签，不接收账号/设备信息）----
-  if (p === "/debug/boot" && req.method === "GET") {
+  // APP_CDN 带 /ios 前缀，故同时接受 /debug/boot 与 /ios/debug/boot。
+  if ((p === "/debug/boot" || p === "/ios/debug/boot") && req.method === "GET") {
     const stage = String(u.searchParams.get("stage") || "");
     if (!/^[a-z0-9-]{1,48}$/.test(stage)) {
       res.writeHead(400, { "Cache-Control": "no-store" });
@@ -307,6 +308,12 @@ async function handleHttpRequest(req, res) {
     return await handleUcenterRequest(req, res, p, u.search);
   }
   if (p === "/kms-server/api/v1/key/public" || p === "/kms-server/api/v1/key/public/") {
+    return handleKmsPublic(req, res);
+  }
+  // getCryptParams 走 comb-login-server crypt/mix 取 RSA 公钥；官方已死，直接回私服 KMS 公钥
+  // （与 authUser 的 rsaDecryptSafe 私钥配对），保证客户端能加密登录凭证。
+  if (p === "/comb-login-server/api/v1/login/crypt/mix" || p.endsWith("/login/crypt/mix")) {
+    log(`[platform-auth] crypt/mix -> 回私服 KMS 公钥`);
     return handleKmsPublic(req, res);
   }
 
@@ -403,13 +410,22 @@ async function handleHttpRequest(req, res) {
     }
   }
 
-  // The 1.0.7 base identifies itself as 0.1.12 in env.js. Its boot code adds
-  // every manifest key to remoteBundles, so even its own full bundle map
-  // would turn packaged assets into remote downloads. Return no overrides.
-  // Keep the newer client's manifest unchanged.
+  // The startup script treats each bundleVers key as a remote bundle. Keep
+  // packaged bundles local: 1.0.7 needs no overrides; 1.0.16 ships internal.
   if (p.startsWith("/manifest/") || p.startsWith("/ios/manifest")) {
     const isLegacy107 = p === "/ios/manifest/ios/0.1.12.json" || p === "/manifest/ios/0.1.12.json";
-    const body = Buffer.from(JSON.stringify(isLegacy107 ? { bundleVers: {} } : MANIFEST_RESPONSE));
+    const isV1016 = p === "/ios/manifest/ios/0.1.77.json" || p === "/manifest/ios/0.1.77.json";
+    let manifest = MANIFEST_RESPONSE;
+    if (isLegacy107) {
+      manifest = { bundleVers: {} };
+    } else if (isV1016) {
+      const bundleVers = { ...manifest.bundleVers };
+      const bundleVersion = { ...manifest.bundleVersion };
+      delete bundleVers.internal;
+      delete bundleVersion.internal;
+      manifest = { ...manifest, bundleVers, bundleVersion };
+    }
+    const body = Buffer.from(JSON.stringify(manifest));
     res.writeHead(200, { "Content-Type": "application/json", "Content-Length": body.length, "Cache-Control": "no-cache" });
     return res.end(req.method === "HEAD" ? undefined : body);
   }

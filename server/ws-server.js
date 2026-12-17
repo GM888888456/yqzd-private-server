@@ -181,6 +181,10 @@ function attachWebSocket(server, opts) {
   }
 
   function dispatch(conn, opcode, payload) {
+    if (process.env.YQZD_WS_RAW) {
+      const hex = payload.slice(0, 48).toString("hex");
+      console.log(new Date().toISOString().slice(11, 23), `[ws-raw] id=${conn.id} op=${opcode} len=${payload.length} ${hex}`);
+    }
     if (opcode === 0x2) {
       if (opts.onFrame) { try { opts.onFrame(conn, payload); } catch (e) {} }
     } else if (opcode === 0x1) {

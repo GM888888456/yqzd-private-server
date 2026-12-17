@@ -32,7 +32,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { accountManager, createSession } = require("./state");
+const { accountManager, createSession, deleteSessionByToken } = require("./state");
 
 const DATA_DIR = process.env.YQZD_DATA_DIR || path.join(__dirname, "..", "data");
 const KMS_KEY_FILE = path.join(DATA_DIR, "kms_keypair.json");
@@ -112,39 +112,47 @@ function tryIdentityFromText(text) {
 
 /**
  * 从 ucenter 登录请求体提取身份对象。依次尝试：
- *   1) 请求体直接 JSON（明文 JSON 登录）
- *   2) JSON 里疑似 base64 密文段（data/encryptData/content/params/cipher/encryptUserInfo）-> RSA 私钥解密 -> JSON
+ *   1) 请求体直接 JSON（明文 JSON 登录）——命中后先 pickIdentityString：
+ *      取到身份键才直接返回；为空（如 {"data":"<base64密文>"}）继续第 2 级
+ *      字段解密，外层对象降为最后兜底。
+ *      （phase23b 必修缺口 #2：旧实现 JSON.parse 成功即 return 外层对象，
+ *       第 2 级字段解密成为死代码——第 1 级已拦截全部合法 JSON，第 2 级
+ *       JSON.parse 必然同样失败；{"data":b64} 实测短路落匿名
+ *       ucenter_anon_*，官方 HSDK UI 加密凭证路径身份不稳定。）
+ *   2) JSON 里疑似 base64 密文段（data/encryptData/content/params/cipher/encryptUserInfo）
+ *      -> RSA 私钥解密 -> JSON（解密对象同样须含身份键才返回，防第 2 级同型短路）
  *   3) 请求体整体就是 RSA 密文（2048bit -> 256B 二进制）-> 解密 -> JSON
+ *   4) 兜底：第 1 级外层 JSON 对象（无身份键也保留 platform/channel 可提取性）
  * 全部失败 -> null（调用方回退匿名/设备身份）。
  */
 function extractUcenterIdentity(rawBody) {
   if (!rawBody || !rawBody.length) return null;
-  // 1) 明文 JSON
-  let direct = tryIdentityFromText(rawBody.toString("utf8"));
-  if (direct) return direct;
-  // 2) JSON 包密文
-  try {
-    const outer = JSON.parse(rawBody.toString("utf8"));
+  const text = rawBody.toString("utf8");
+  // 1) 明文 JSON（命中且含身份键才直接返回）
+  const direct = tryIdentityFromText(text);
+  if (direct && pickIdentityString(direct)) return direct;
+  // 2) JSON 包密文（第 1 级无身份键时在此继续解密，不再短路）
+  if (direct) {
     for (const k of ["data", "encryptData", "encryptUserInfo", "content", "params", "cipher", "encryptedData", "sign"]) {
-      const v = outer && outer[k];
+      const v = direct[k];
       if (typeof v === "string" && B64_RE.test(v.replace(/\s+/g, ""))) {
-        let b64 = v.replace(/\s+/g, "");
+        const b64 = v.replace(/\s+/g, "");
         try {
           const dec = rsaDecryptSafe(Buffer.from(b64, "base64"));
           const inner = tryIdentityFromText(dec);
-          if (inner) return inner;
-          if (dec && dec.length > 2 && dec[0] !== "{") { /* 解出但非 JSON，继续 */ }
+          if (inner && pickIdentityString(inner)) return inner;
         } catch (e) { /* ignore */ }
       }
     }
-  } catch (e) { /* 外层非 JSON */ }
+  }
   // 3) 整体 RSA 密文
   const dec = rsaDecryptSafe(rawBody);
   if (dec) {
     const inner = tryIdentityFromText(dec);
-    if (inner) return inner;
+    if (inner && pickIdentityString(inner)) return inner;
   }
-  return null;
+  // 4) 兜底：外层 JSON 对象（可能无身份键，但保留 platform/channel 字段）
+  return direct;
 }
 
 function pickIdentityString(obj) {
@@ -166,14 +174,73 @@ async function handleUcenterRequest(req, res, pathname, query) {
   for await (const c of req) chunks.push(c);
   const raw = Buffer.concat(chunks);
 
-  const idObj = extractUcenterIdentity(raw);
-  let identity = pickIdentityString(idObj);
+  // phase23b 必修缺口 #1（防御）：ucenter logout path 不再签发新 token。
+  // 旧逻辑对 /ucenter-app-server/* 任意 path 一律回 token 信封（含 logout）
+  // -> 退出登录反而新建会话（sessions.json 只增不删的另一面）。
+  // 此处：识别到的会话失效（best-effort：query/body 的 roleToken/token/accessToken，
+  // 解不出则幂等 ok 不建会话），回超集成功信封；X-Proxy-Source 与登录路径区分。
+  if (/logout/i.test(pathname)) {
+    let token = "";
+    try {
+      const q = new URLSearchParams(query || "");
+      token = String(q.get("roleToken") || q.get("token") || q.get("accessToken") || "").trim();
+    } catch (e) { /* query 解析失败 -> 继续 body */ }
+    if (!token) {
+      try {
+        const o = JSON.parse(raw.toString("utf8") || "{}");
+        token = String((o && (o.roleToken || o.token || o.accessToken)) || "").trim();
+      } catch (e) { /* 非 JSON 体 -> 无 token，幂等 ok */ }
+    }
+    const removed = token ? deleteSessionByToken(token) : 0;
+    const body = {
+      meta: { errCode: 0, errMsg: "success" },
+      code: 0,
+      message: "success",
+      data: { ok: true, loggedOut: removed },
+    };
+    const buf = Buffer.from(JSON.stringify(body));
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Content-Length": buf.length,
+      "Access-Control-Allow-Origin": "*",
+      "X-Proxy-Source": "platform-auth-ucenter-logout",
+    });
+    log(`ucenter logout ${req.method} ${pathname} removed=${removed}`);
+    res.end(buf);
+    return;
+  }
+
+  // FIX(C1/阶段四): query 优先提取身份。build13/14 cave 登录按钮（tools/patch_build13.py
+  // L96/L228 fmtu）发 GET /ucenter-app-server/v1/account/login?accountNum=<账号>&password=<密码>
+  // ——凭证在 query string；旧实现 handleUcenterRequest 的 query 参数传入但从未使用，
+  // 身份只从 body 提取 -> GET body=0B 直接落随机 ucenter_anon_<hex>（curl 实锤复现：
+  // 输入 accountNum=testcave 输出 platformId="ucenter_anon_7840f7a6fc41"，账号密码被完全
+  // 丢弃，每次登录新建随机匿名账号+新角色，角色永不复用）。
+  // 提取顺序：query（cave/运行时拼 path 的 GET 接口）-> body 三级提取 -> 设备头 -> 随机匿名。
+  // 注意：password 不作身份键、不入日志。
+  let idObj = null;
+  let identity = "";
+  let idSrc = "anon";
+  const QUERY_ID_KEYS = ["accountNum", "username", "account", "phone", "phoneNumber", "mobile",
+    "uid", "uId", "userId", "token", "accessToken", "platformId", "openid", "openId"];
+  try {
+    const q = new URLSearchParams(query || "");
+    for (const k of QUERY_ID_KEYS) {
+      const v = q.get(k);
+      if (v && v.length > 0) { identity = v; idSrc = "query:" + k; break; }
+    }
+  } catch (e) { /* query 解析失败 -> 继续 body 提取 */ }
+  if (!identity) {
+    idObj = extractUcenterIdentity(raw);
+    identity = pickIdentityString(idObj) || "";
+    if (identity) idSrc = "body";
+  }
   // 设备头兜底（idfa/deviceToken 等，大小写不敏感）
   if (!identity) {
     const hdr = req.headers || {};
     for (const k of Object.keys(hdr)) {
       if (/^(x-)?(device|idfa|idfv|client)/i.test(k) && hdr[k] && String(hdr[k]).length > 4) {
-        identity = String(hdr[k]); break;
+        identity = String(hdr[k]); idSrc = "header"; break;
       }
     }
   }
@@ -212,6 +279,9 @@ async function handleUcenterRequest(req, res, pathname, query) {
     code: 0,
     message: "success",
     data,
+    // Superset: some client response parsers read business fields from `result`
+    // instead of `data`. Mirror the payload so either path resolves.
+    result: data,
   };
   const buf = Buffer.from(JSON.stringify(body));
   res.writeHead(200, {
@@ -220,7 +290,7 @@ async function handleUcenterRequest(req, res, pathname, query) {
     "Access-Control-Allow-Origin": "*",
     "X-Proxy-Source": "platform-auth-ucenter",
   });
-  log(`ucenter ${req.method} ${pathname} body=${raw.length}B identity=${identity.slice(0, 24)} user=${username} -> token=${roleToken.slice(0, 12)} roleId=${role.id}`);
+  log(`ucenter ${req.method} ${pathname} body=${raw.length}B src=${idSrc} identity=${identity.slice(0, 24)} user=${username} -> token=${roleToken.slice(0, 12)} roleId=${role.id}`);
   res.end(buf);
 }
 
@@ -231,20 +301,31 @@ async function handleUcenterRequest(req, res, pathname, query) {
  * 客户端无论读哪个 key 名都能拿到；公钥为 base64 SPKI（bu_rsaEncryptWithString:publicKeyBase64: 同款）。
  */
 function handleKmsPublic(req, res) {
+  const b64 = kmsKey.publicB64;
+  const kmsData = {
+    keyId: kmsKey.keyId,
+    algorithm: "RSA",
+    keyType: "RSA",
+    // Superset aliases: the client reads the RSA public key from whichever
+    // JSON field getCryptParams selects (publicKey / cryptKey / encryptKey /
+    // key / public_key / rsaPublicKey). Providing all guarantees the value
+    // is found regardless of the exact selector used by this SDK build.
+    publicKey: b64,
+    publicKeyPem: kmsKey.publicPem,
+    publicKeyBase64: b64,
+    cryptKey: b64,
+    encryptKey: b64,
+    public_key: b64,
+    rsaPublicKey: b64,
+    pubKey: b64,
+    key: b64,
+  };
   const body = {
     meta: { errCode: 0, errMsg: "success" },
     code: 0,
     message: "success",
-    data: {
-      keyId: kmsKey.keyId,
-      algorithm: "RSA",
-      keyType: "RSA",
-      publicKey: kmsKey.publicB64,
-      publicKeyPem: kmsKey.publicPem,
-      rsaPublicKey: kmsKey.publicB64,
-      pubKey: kmsKey.publicB64,
-      key: kmsKey.publicB64,
-    },
+    data: kmsData,
+    result: kmsData,
   };
   const buf = Buffer.from(JSON.stringify(body));
   res.writeHead(200, {
@@ -253,7 +334,7 @@ function handleKmsPublic(req, res) {
     "Access-Control-Allow-Origin": "*",
     "X-Proxy-Source": "platform-auth-kms",
   });
-  log(`kms public key -> RSA-2048 b64=${kmsKey.publicB64.length}chars`);
+  log(`kms public key -> RSA-2048 b64=${b64.length}chars`);
   res.end(buf);
 }
 
