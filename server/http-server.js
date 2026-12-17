@@ -27,6 +27,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const bon = require("./bon");
 const cipher = require("./cipher");
 const { accountManager, createSession, getRoleById, persistRole, deleteSessionByToken, deleteSessionsByUsername } = require("./state");
@@ -418,14 +419,23 @@ async function serveResource(req, res, p) {
   let localRel = rel;
   if (localRel.startsWith("/")) localRel = localRel.slice(1); // 去可能残留的前导斜杠
   if (localRel.startsWith("remote/")) localRel = localRel.slice(7); // remote/config/x -> config/x
-  let localPath = path.normalize(path.join(RESOURCE_ROOT, localRel));
-  if (!localPath.startsWith(path.normalize(RESOURCE_ROOT))) {
+  const resourceRoot = path.resolve(RESOURCE_ROOT);
+  const localPath = path.resolve(resourceRoot, localRel);
+  const relativePath = path.relative(resourceRoot, localPath);
+  // path.relative 比字符串 startsWith 更可靠：避免 ../ 与同前缀目录穿越。
+  if (relativePath === ".." || relativePath.startsWith(".." + path.sep) || path.isAbsolute(relativePath)) {
     return sendJson(res, 403, { error: "forbidden" });
   }
+  const cacheControl = /\.(?:js|json)$/i.test(localPath) ? "no-cache" : "public, max-age=3600";
+  const isInspectable = /\.(?:js|json)$/i.test(localPath);
   if (fs.existsSync(localPath) && fs.statSync(localPath).isFile()) {
     const ext = path.extname(localPath).toLowerCase();
     const data = fs.readFileSync(localPath);
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": data.length, "Cache-Control": "public, max-age=3600", "X-Proxy-Source": "local" });
+    const hash = isInspectable ? crypto.createHash("sha256").update(data).digest("hex") : "";
+    log(`[resource] ${req.method} ${p} source=local bytes=${data.length}${hash ? " sha256=" + hash : ""}`);
+    const headers = { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": data.length, "Cache-Control": cacheControl, "X-Proxy-Source": "local" };
+    if (hash) headers["X-Resource-SHA256"] = hash;
+    res.writeHead(200, headers);
     if (req.method === "HEAD") return res.end();
     return res.end(data);
   }
@@ -434,7 +444,12 @@ async function serveResource(req, res, p) {
     const upstream = await fetch(CDN_ORIGIN + p, { method: req.method === "HEAD" ? "HEAD" : "GET", redirect: "follow" });
     const buf = Buffer.from(await upstream.arrayBuffer());
     const ext = path.extname(p).toLowerCase();
-    res.writeHead(upstream.status, { "Content-Type": MIME[ext] || upstream.headers.get("content-type") || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": "public, max-age=3600", "X-Proxy-Source": "cdn" });
+    const inspectUpstream = /\.(?:js|json)$/i.test(p);
+    const hash = inspectUpstream && upstream.status === 200 ? crypto.createHash("sha256").update(buf).digest("hex") : "";
+    log(`[resource] ${req.method} ${p} source=cdn status=${upstream.status} bytes=${buf.length}${hash ? " sha256=" + hash : ""}`);
+    const headers = { "Content-Type": MIME[ext] || upstream.headers.get("content-type") || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": inspectUpstream ? "no-cache" : "public, max-age=3600", "X-Proxy-Source": "cdn" };
+    if (hash) headers["X-Resource-SHA256"] = hash;
+    res.writeHead(upstream.status, headers);
     if (req.method === "HEAD") return res.end();
     return res.end(buf);
   } catch (e) {
