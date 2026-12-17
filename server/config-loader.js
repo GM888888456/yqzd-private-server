@@ -67,6 +67,22 @@ class ConfigStore {
             m.set(k, v); // 同时保留字符串键
           }
         }
+        // v1016 部分表是嵌套 sheet 结构（如 StagePointCfg: {stagePointCfgN:{id:entry},...}），
+        // 顶层值不带 .id；若首层索引不到任何数字 id，则下钻一层展平嵌套 sheet。
+        const hasNumeric = [...m.keys()].some(k => typeof k === "number");
+        if (!hasNumeric) {
+          for (const [sheetKey, sheet] of Object.entries(entries)) {
+            if (sheet && typeof sheet === "object" && !Array.isArray(sheet)) {
+              for (const [sk, sv] of Object.entries(sheet)) {
+                if (sv && typeof sv === "object") {
+                  const sid = sv.id !== undefined ? sv.id : sv.Id;
+                  if (sid !== undefined) m.set(Number(sid), sv);
+                  m.set(sk, sv);
+                }
+              }
+            }
+          }
+        }
         this.maps[table] = m;
       }
     }
