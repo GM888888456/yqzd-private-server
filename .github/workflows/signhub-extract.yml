@@ -31,6 +31,18 @@ jobs:
               print('cookie GET warn:',repr(e)[:80])
           time.sleep(1)
           out={}
+          # GET-style plist / itms probes
+          import urllib.parse as _up
+          def getp(path):
+              try:
+                  req=urllib.request.Request('https://8ff.uk'+path,headers={'User-Agent':UA})
+                  with op.open(req,timeout=12) as r:
+                      body=r.read()
+                      return {'status':r.status,'ct':r.headers.get('content-type'),'len':len(body),'head':body[:80].decode(errors='replace')}
+              except urllib.error.HTTPError as e: return {'HTTP':e.code}
+              except Exception as e: return {'ERR':str(e)[:60]}
+          for pl in ['/LjLb.plist','/manifest/LjLb.plist','/plist/LjLb.plist','/ios/LjLb.plist','/ota/LjLb.plist','/LjLb/manifest.plist','/api/downapp?id=LjLb&token=TOK']:
+              out['get_'+pl.strip('/').split('?')[0].replace('/','_')]=getp(pl.replace('TOK',tok))
           variants=[('package_plain','/api/pc-downloader/package',{}),
                     ('pc_ticket','/api/pc-downloader/ticket',{}),
                     ('ticket','/api/downloader/ticket',{}),
