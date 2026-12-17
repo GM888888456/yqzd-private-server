@@ -1,0 +1,53 @@
+name: SignHub URL Extract
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run extraction chain
+        run: |
+          python3 - <<'PY'
+          import json,time,urllib.request,http.cookiejar,re
+          UA='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+          cj=http.cookiejar.CookieJar(); op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+          def post(p,b):
+              H={'Content-Type':'application/json','Origin':'https://8ff.uk','Referer':'https://8ff.uk/share/LjLb','User-Agent':UA,'X-Requested-With':'XMLHttpRequest','X-SignHub-Client':'web'}
+              req=urllib.request.Request('https://8ff.uk'+p,data=json.dumps(b).encode(),headers=H,method='POST')
+              try:
+                  with op.open(req,timeout=15) as r: return json.load(r)
+              except urllib.error.HTTPError as e: return {'HTTP':e.code}
+          ap=post('/api/getapplist',{'id':'LjLb'})
+          d=ap.get('data') or {}
+          tok=d.get('page_access_token'); rid=d.get('download_request_id')
+          print('token:',bool(tok))
+          if not tok: raise SystemExit('no token')
+          time.sleep(1)
+          op.open(urllib.request.Request(f'https://8ff.uk/share/LjLb?token={tok}&request_id={rid}',headers={'User-Agent':UA,'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'}),timeout=15).read()
+          time.sleep(1)
+          out={}
+          for name,path,extra in [('package_plain','/api/pc-downloader/package',{}),
+                                  ('package_ext','/api/pc-downloader/package',{'installer':'external'}),
+                                  ('package_raw','/api/pc-downloader/package',{'raw':1}),
+                                  ('ticket','/api/downloader/ticket',{}),
+                                  ('geturl','/api/geturl',{})]:
+              b={'id':'LjLb','token':tok,'request_id':rid}; b.update(extra)
+              r=post(path,b); out[name]=r
+              s=json.dumps(r)
+              m=re.search(r'https?://[^"\s]+?\.(?:ipa|apk|plist)[^"\s]*',s)
+              if m:
+                  open('signhub_url.txt','w').write(m.group(0))
+                  print('URL FOUND:',m.group(0))
+                  break
+              time.sleep(1)
+          open('signhub_result.json','w').write(json.dumps(out,ensure_ascii=False,indent=1))
+          PY
+      - name: Commit result
+        run: |
+          git config user.name 'signhub-bot'
+          git config user.email 'bot@yqzd.local'
+          git add signhub_url.txt signhub_result.json 2>/dev/null || true
+          git commit -m 'chore: signhub extraction result' || echo 'nothing to commit'
+          git push
