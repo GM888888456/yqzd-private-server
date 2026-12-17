@@ -1,0 +1,23 @@
+{
+ "package_plain": {
+  "HTTP": 410
+ },
+ "package_ext": {
+  "HTTP": 410
+ },
+ "package_raw": {
+  "HTTP": 410
+ },
+ "ticket": {
+  "code": 201,
+  "msg": "加速下载器仅支持 Android 安装包",
+  "data": {},
+  "total": 0
+ },
+ "geturl": {
+  "code": 201,
+  "msg": "操作失败，请稍后重试",
+  "data": {},
+  "total": 0
+ }
+}
