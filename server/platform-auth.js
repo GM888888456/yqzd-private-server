@@ -246,6 +246,26 @@ async function handleUcenterRequest(req, res, pathname, query) {
   }
   if (!identity) identity = "ucenter_anon_" + crypto.randomBytes(6).toString("hex");
 
+  // 强制注册模式（YQZD_REQUIRE_REGISTER=1）：匿名兜底不再自动建号，
+  // 回 40101 让客户端走注册流程（/enroll 页或账号密码登录）。
+  if (idSrc === "anon" && process.env.YQZD_REQUIRE_REGISTER === "1") {
+    const body = {
+      meta: { errCode: 40101, errMsg: "registration required" },
+      code: 40101, message: "registration required",
+      data: null, result: {},
+    };
+    const buf = Buffer.from(JSON.stringify(body));
+    res.writeHead(401, {
+      "Content-Type": "application/json",
+      "Content-Length": buf.length,
+      "Access-Control-Allow-Origin": "*",
+      "X-Proxy-Source": "platform-auth-ucenter-require-register",
+    });
+    log(`ucenter require-register: anonymous ${req.method} ${pathname} -> 40101`);
+    res.end(buf);
+    return;
+  }
+
   const platform = (idObj && (idObj.platform || idObj.channel || idObj.sdk_channel)) || "ucenter";
   const mapRes = accountManager.mapPlatformToken(identity, platform);
   const username = mapRes.username;

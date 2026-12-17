@@ -430,6 +430,35 @@ async function handleHttpRequest(req, res) {
     return res.end(req.method === "HEAD" ? undefined : body);
   }
 
+  // ---- 玩家注册页（/enroll）：仿主流私服注册卡片，POST /api/account/register ----
+  if ((p === "/enroll" || p === "/enroll/") && (req.method === "GET" || req.method === "HEAD")) {
+    const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>游戏管理 - 玩家注册</title>
+<style>:root{--p:#2563eb;--bg:#f7f9fc;--card:#fff;--tx:#0f1f3d;--tx2:#6b7a90;--bd:#e6ebf2;--ok:#0e9f6e;--er:#e0475b}*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:28px 24px;width:100%;max-width:360px}h1{font-size:18px;margin:0 0 4px}p.sub{font-size:12px;color:var(--tx2);margin:0 0 18px}label{display:block;font-size:12px;color:var(--tx2);margin:10px 0 4px}input{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;font-size:14px}button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--p);color:#fff;font-size:14px;cursor:pointer}button:hover{background:#1d4ed8}.msg{margin-top:12px;font-size:12px;white-space:pre-wrap;word-break:break-all}.ok{color:var(--ok)}.err{color:var(--er)}.hint{margin-top:10px;font-size:11px;color:var(--tx2)}</style></head>
+<body><div class="card"><h1>遗弃之地 · 玩家注册</h1><p class="sub">注册后即可使用账号密码登录游戏</p>
+<label>账号（4-20 位字母数字）</label><input id="u" maxlength="20" autocomplete="username">
+<label>密码（至少 6 位）</label><input id="p" type="password" maxlength="32" autocomplete="new-password">
+<button id="go">立即注册</button>
+<div class="msg" id="msg"></div>
+<div class="hint">注册成功后回到游戏，在登录界面使用同一账号密码登录。</div></div>
+<script>
+document.getElementById('go').onclick=async function(){
+  var u=document.getElementById('u').value.trim(),p=document.getElementById('p').value,m=document.getElementById('msg');
+  m.className='msg';m.textContent='注册中…';
+  try{
+    var r=await fetch('/api/account/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
+    var d=await r.json();
+    if(d&&d.ok){m.className='msg ok';m.textContent='注册成功：'+u+'\\n请回到游戏用该账号密码登录。';}
+    else{m.className='msg err';m.textContent=(d&&(d.msg||d.message))||'注册失败';}
+  }catch(e){m.className='msg err';m.textContent='网络错误：'+e.message;}
+};
+</script></body></html>`;
+    const buf = Buffer.from(html);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": buf.length, "Cache-Control": "no-cache" });
+    return res.end(req.method === "HEAD" ? undefined : buf);
+  }
+
   // ---- Optional client auxiliary protocols (local fallbacks, no 404 error paths) ----
   if (req.method === "GET" || req.method === "HEAD") {
     // Watermark resource /ios/5/wm/... -> 1x1 transparent PNG

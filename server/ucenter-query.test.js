@@ -124,3 +124,34 @@ test("C1-f 长账号名：platformId 全量返回，accountId 按既有规则截
   assert.equal(d.platformId, "b15longaccountname123", "platformId 全量");
   assert.equal(d.accountId, "ucenter_b15longaccou", "mapPlatformToken 既有截断规则（token.slice(0,12)）");
 });
+test("强制注册模式：匿名回 40101，显式凭证不受影响；/enroll 注册页可达", async () => {
+  const port = await listenPort();
+  const prev = process.env.YQZD_REQUIRE_REGISTER;
+  process.env.YQZD_REQUIRE_REGISTER = "1";
+  try {
+    // 匿名 -> 401 + 40101
+    const anon = await req(port, "GET", "/ucenter-app-server/v1/account/login", null);
+    assert.equal(anon.status, 401);
+    const body = JSON.parse(anon.body.toString());
+    assert.equal(body.meta.errCode, 40101);
+    assert.equal(body.code, 40101);
+    // 显式账号凭证 -> 正常签发
+    const cred = await req(port, "GET", "/ucenter-app-server/v1/account/login?accountNum=force_reg_user&password=pw123456", null);
+    assert.equal(cred.status, 200);
+    const cb = JSON.parse(cred.body.toString());
+    assert.equal(cb.meta.errCode, 0);
+    assert.ok(cb.data.roleToken);
+    // /enroll 页
+    const page = await req(port, "GET", "/enroll", null);
+    assert.equal(page.status, 200);
+    const pageText = page.body.toString();
+    assert.ok(pageText.includes("<title>游戏管理 - 玩家注册</title>"), "enroll page title");
+    assert.ok(pageText.includes("玩家注册"));
+  } finally {
+    if (prev === undefined) delete process.env.YQZD_REQUIRE_REGISTER;
+    else process.env.YQZD_REQUIRE_REGISTER = prev;
+  }
+  // 关闭开关后匿名恢复兜底
+  const anon2 = await req(port, "GET", "/ucenter-app-server/v1/account/login", null);
+  assert.equal(anon2.status, 200);
+});
