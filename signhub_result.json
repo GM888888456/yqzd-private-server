@@ -2,11 +2,11 @@
  "package_plain": {
   "HTTP": 410
  },
- "package_ext": {
-  "HTTP": 410
- },
- "package_raw": {
-  "HTTP": 410
+ "pc_ticket": {
+  "code": 201,
+  "msg": "加速下载器仅支持 Android 安装包",
+  "data": {},
+  "total": 0
  },
  "ticket": {
   "code": 201,
@@ -19,5 +19,26 @@
   "msg": "操作失败，请稍后重试",
   "data": {},
   "total": 0
+ },
+ "geturl_scene": {
+  "code": 201,
+  "msg": "操作失败，请稍后重试",
+  "data": {},
+  "total": 0
+ },
+ "task_status": {
+  "code": 201,
+  "msg": "下载器任务不存在或已过期",
+  "data": {},
+  "total": 0
+ },
+ "downapp_0": {
+  "HTTP": 409
+ },
+ "downapp_1": {
+  "HTTP": 409
+ },
+ "downapp_2": {
+  "HTTP": 409
  }
 }
