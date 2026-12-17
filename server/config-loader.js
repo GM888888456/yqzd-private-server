@@ -14,8 +14,25 @@
 const fs = require("fs");
 const path = require("path");
 
-const CFG_DIR = process.env.YQZD_CFG_DIR ||
-  "/data/ios-build/yqzd_official/v4_export/config数据";
+// 可移植回退搜索路径：优先仓库自带 config数据，其次老 VPS 绝对路径
+const CFG_CANDIDATES = [
+  process.env.YQZD_CFG_DIR,
+  path.join(__dirname, "..", "config数据"),
+  path.join(__dirname, "..", "..", "resources", "config数据"),
+  "/data/ios-build/yqzd_official/v4_export/config数据",
+].filter(Boolean);
+
+function resolveConfigDir() {
+  for (const dir of CFG_CANDIDATES) {
+    if (fs.existsSync(path.join(dir, "configs_v1016_解包.json")) ||
+        fs.existsSync(path.join(dir, "configs_v107_解包.json"))) {
+      return dir;
+    }
+  }
+  return CFG_CANDIDATES[0]; // 默认返回第一项供报错使用
+}
+
+const CFG_DIR = resolveConfigDir();
 
 function loadJson(name) {
   const p = path.join(CFG_DIR, name);
