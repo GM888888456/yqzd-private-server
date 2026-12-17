@@ -1,4 +1,46 @@
 {
+ "get_LjLb.plist": {
+  "status": 200,
+  "ct": "text/html",
+  "len": 1811,
+  "head": "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+ },
+ "get_manifest_LjLb.plist": {
+  "status": 200,
+  "ct": "text/html",
+  "len": 1811,
+  "head": "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+ },
+ "get_plist_LjLb.plist": {
+  "status": 200,
+  "ct": "text/html",
+  "len": 1811,
+  "head": "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+ },
+ "get_ios_LjLb.plist": {
+  "status": 200,
+  "ct": "text/html",
+  "len": 1811,
+  "head": "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+ },
+ "get_ota_LjLb.plist": {
+  "status": 200,
+  "ct": "text/html",
+  "len": 1811,
+  "head": "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+ },
+ "get_LjLb_manifest.plist": {
+  "status": 200,
+  "ct": "text/html",
+  "len": 1811,
+  "head": "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+ },
+ "get_api_downapp": {
+  "status": 200,
+  "ct": "application/json; charset=utf-8",
+  "len": 116,
+  "head": "{\"code\":201,\"msg\":\"下载接口不能直接打开，请返回下载页点击“�"
+ },
  "package_plain": {
   "HTTP": 410
  },
