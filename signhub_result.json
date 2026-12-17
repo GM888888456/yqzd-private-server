@@ -41,6 +41,12 @@
   "len": 116,
   "head": "{\"code\":201,\"msg\":\"下载接口不能直接打开，请返回下载页点击“�"
  },
+ "android_ticket_ua": {
+  "HTTP": 409
+ },
+ "android_package_ua": {
+  "HTTP": 410
+ },
  "package_plain": {
   "HTTP": 410
  },
