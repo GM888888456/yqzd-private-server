@@ -25,7 +25,10 @@ jobs:
           print('token:',bool(tok))
           if not tok: raise SystemExit('no token')
           time.sleep(1)
-          op.open(urllib.request.Request(f'https://8ff.uk/share/LjLb?token={tok}&request_id={rid}',headers={'User-Agent':UA,'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'}),timeout=15).read()
+          try:
+              op.open(urllib.request.Request(f'https://8ff.uk/share/LjLb?token={tok}&request_id={rid}',headers={'User-Agent':UA,'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'}),timeout=25).read()
+          except Exception as e:
+              print('cookie GET warn:',repr(e)[:80])
           time.sleep(1)
           out={}
           for name,path,extra in [('package_plain','/api/pc-downloader/package',{}),
