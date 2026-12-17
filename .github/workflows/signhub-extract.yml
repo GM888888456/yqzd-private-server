@@ -43,6 +43,18 @@ jobs:
               except Exception as e: return {'ERR':str(e)[:60]}
           for pl in ['/LjLb.plist','/manifest/LjLb.plist','/plist/LjLb.plist','/ios/LjLb.plist','/ota/LjLb.plist','/LjLb/manifest.plist','/api/downapp?id=LjLb&token=TOK']:
               out['get_'+pl.strip('/').split('?')[0].replace('/','_')]=getp(pl.replace('TOK',tok))
+          # Android-UA variants (server may pick package by UA)
+          UA_A='Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+          def post_ua(path,body,ua):
+              H={'Content-Type':'application/json','Origin':'https://8ff.uk','Referer':'https://8ff.uk/share/LjLb','User-Agent':ua,'X-Requested-With':'XMLHttpRequest','X-SignHub-Client':'web'}
+              req=urllib.request.Request('https://8ff.uk'+path,data=json.dumps(body).encode(),headers=H,method='POST')
+              try:
+                  with op.open(req,timeout=12) as r: return json.load(r)
+              except urllib.error.HTTPError as e: return {'HTTP':e.code}
+              except Exception as e: return {'ERR':str(e)[:60]}
+          b0={'id':'LjLb','token':tok,'request_id':rid}
+          out['android_ticket_ua']=post_ua('/api/downloader/ticket',b0,UA_A)
+          out['android_package_ua']=post_ua('/api/pc-downloader/package',b0,UA_A)
           variants=[('package_plain','/api/pc-downloader/package',{}),
                     ('pc_ticket','/api/pc-downloader/ticket',{}),
                     ('ticket','/api/downloader/ticket',{}),
