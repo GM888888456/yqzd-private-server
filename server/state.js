@@ -53,6 +53,9 @@ class RoleState {
     this.energy = START.energy;
     this.bag = new Map();               // id -> {i,t,n}
     this.clearedStages = new Set();     // 首通记录
+    // 关卡进度（对齐客户端 GDStage/GDLevelStage）：clearId=已通关最大章节 stageId，
+    // stageWave: Map<stageId,{pass,reward}> 记录每章已通过的最大波次。
+    this.stage = { levelStage: { clearId: 0, passId: 0, waveId: 0, lastBattleId: 0, recordId: 0, stageWave: new Map() } };
     this.hero = { id: 1, level: this.level, fightPower: this.fightPower };
     this.createdAt = Date.now();
   }
@@ -95,7 +98,26 @@ class RoleState {
       chargeDiamond: 0, freeDiamond: this.diamond, chargeTotal: 0,
       energy: { energyValue: this.energy, dayBuyTimes: [], lastRecoveryTime: 0 },
       hero: { id: this.hero.id, level: this.hero.level, fightPower: this.hero.fightPower },
+      stage: this._clientStage(),
     };
+  }
+
+  // 客户端 GDStage 结构（只序列化 levelStage；其余字段由客户端默认值补全）。
+  _clientStage() {
+    const ls = (this.stage && this.stage.levelStage) || {};
+    const wave = {};
+    if (ls.stageWave && typeof ls.stageWave.forEach === "function") {
+      ls.stageWave.forEach((v, k) => { wave[String(k)] = { pass: (v && v.pass) || 0, reward: (v && v.reward) || 0 }; });
+    } else if (ls.stageWave && typeof ls.stageWave === "object") {
+      for (const k of Object.keys(ls.stageWave)) { const v = ls.stageWave[k] || {}; wave[String(k)] = { pass: v.pass || 0, reward: v.reward || 0 }; }
+    }
+    // 注意：不下发 stageWave。客户端 GDLevelStage.stageWave 是 Map，o4e typed setValue
+    // 对 object -> Map 的转换不可靠（传 {} 会让 forEach 崩）；保持客户端默认 new Map()，
+    // 进度完全由 clearId 决定（getMaxWawe() = getById(clearId).phase 最后一波）。
+    return { levelStage: {
+      clearId: ls.clearId || 0, passId: ls.passId || 0, waveId: ls.waveId || 0,
+      lastBattleId: ls.lastBattleId || 0, recordId: ls.recordId || 0,
+    } };
   }
 }
 
@@ -121,13 +143,21 @@ class AccountManager {
   _hash(password, salt) {
     return crypto.createHash("sha256").update(salt + ":" + password).digest("hex");
   }
+  // 新账号使用 pbkdf2-sha256（同步、抗暴力），旧账号保留 sha256 并在登录成功后升级。
+  _hashPbkdf2(password, salt) {
+    return crypto.pbkdf2Sync(password, salt, 100000, 32, "sha256").toString("hex");
+  }
+  _validName(username) { return /^[A-Za-z0-9_-]{4,32}$/.test(username); }
   register(username, password) {
     username = String(username || "").trim();
+    password = String(password || "");
     if (!username || !password) return { ok: false, error: "用户名或密码为空" };
+    if (!this._validName(username)) return { ok: false, error: "账号须为4-32位字母、数字、_或-" };
+    if (password.length < 6 || password.length > 64) return { ok: false, error: "密码须为6-64位" };
     if (this.accounts.has(username)) return { ok: false, error: "账号已存在" };
-    const salt = crypto.randomBytes(8).toString("hex");
+    const salt = crypto.randomBytes(16).toString("hex");
     const acc = {
-      passwordHash: this._hash(password, salt), salt,
+      passwordAlgo: "pbkdf2", passwordHash: this._hashPbkdf2(password, salt), salt,
       phone: null, email: null, platformTokens: {}, roleIds: [],
       createdAt: Date.now(),
     };
@@ -138,12 +168,32 @@ class AccountManager {
   verify(username, password) {
     const acc = this.accounts.get(String(username || "").trim());
     if (!acc) return { ok: false, error: "账号不存在" };
-    if (acc.passwordHash !== this._hash(password, acc.salt)) return { ok: false, error: "密码错误" };
+    const password2 = String(password || "");
+    let ok = false;
+    if (acc.passwordAlgo === "pbkdf2") {
+      const calc = Buffer.from(this._hashPbkdf2(password2, acc.salt), "hex");
+      const stored = Buffer.from(acc.passwordHash, "hex");
+      ok = calc.length === stored.length && crypto.timingSafeEqual(calc, stored);
+    } else {
+      // 旧 sha256 记录
+      ok = acc.passwordHash === this._hash(password2, acc.salt);
+      if (ok) {
+        // 登录成功 -> 透明升级为 pbkdf2
+        const salt = crypto.randomBytes(16).toString("hex");
+        acc.passwordAlgo = "pbkdf2"; acc.salt = salt; acc.passwordHash = this._hashPbkdf2(password2, salt);
+        this._save();
+      }
+    }
+    if (!ok) return { ok: false, error: "密码错误" };
     return { ok: true, account: acc, username };
   }
   // 平台登录 token -> 账号（私服把平台登录映射到账号；无则建一个平台账号）
   mapPlatformToken(token, platform) {
     token = String(token || "");
+    // 官服注册机账号：ucenter 身份若已是本服账号名，直接复用其角色（三通道同角色）。
+    if (this.accounts.has(token)) {
+      return { ok: true, account: this.accounts.get(token), username: token };
+    }
     for (const [name, acc] of this.accounts) {
       if (acc.platformTokens && acc.platformTokens[token]) return { ok: true, account: acc, username: name };
     }
@@ -179,6 +229,15 @@ class AccountManager {
     return this.verify(identifier, password);
   }
   get(username) { return this.accounts.get(String(username || "").trim()); }
+  // 仅用于卡密兑换失败时撤销刚创建的账号（不暴露为公开 HTTP 路由）。
+  deleteAccount(username) {
+    const name = String(username || "").trim();
+    if (!this.accounts.has(name)) return false;
+    if ((this.accounts.get(name).roleIds || []).length) return false; // 已有角色的账号不删
+    this.accounts.delete(name);
+    this._save();
+    return true;
+  }
 }
 
 const accountManager = new AccountManager();
@@ -214,6 +273,14 @@ function persistRoles() {
       gold: role.gold, diamond: role.diamond, energy: role.energy,
       bag: [...role.bag.entries()], clearedStages: [...role.clearedStages],
       hero: role.hero, createdAt: role.createdAt,
+      stage: role.stage ? { levelStage: {
+        clearId: role.stage.levelStage.clearId || 0,
+        passId: role.stage.levelStage.passId || 0,
+        waveId: role.stage.levelStage.waveId || 0,
+        lastBattleId: role.stage.levelStage.lastBattleId || 0,
+        recordId: role.stage.levelStage.recordId || 0,
+        stageWave: (function(){ const o={}; const m=role.stage.levelStage.stageWave; if(m&&m.forEach) m.forEach((v,k)=>{o[String(k)]={pass:(v&&v.pass)||0,reward:(v&&v.reward)||0};}); else if(m) for(const k of Object.keys(m)) o[String(k)]={pass:(m[k]&&m[k].pass)||0,reward:(m[k]&&m[k].reward)||0}; return o; })(),
+      } } : undefined,
     };
   }
   atomicJsonWrite(ROLES_FILE, snapshot);
@@ -248,6 +315,26 @@ function loadRoleStore() {
       role.bag = new Map(Array.isArray(rec.bag) ? rec.bag : []);
       role.clearedStages = new Set(Array.isArray(rec.clearedStages) ? rec.clearedStages : []);
       role.hero = rec.hero || { id: 1, level: role.level || 1, fightPower: role.fightPower || 1000 };
+      // 关卡进度：兼容持久化的 object/数组两种 stageWave 形式 -> Map
+      const lsIn = rec.stage && rec.stage.levelStage;
+      const waveMap = new Map();
+      if (lsIn && lsIn.stageWave) {
+        if (Array.isArray(lsIn.stageWave)) {
+          for (const e of lsIn.stageWave) { if (Array.isArray(e) && e.length >= 2) waveMap.set(Number(e[0]), e[1] || {}); }
+        } else if (typeof lsIn.stageWave.forEach === "function") {
+          lsIn.stageWave.forEach((v, k) => waveMap.set(Number(k), v || {}));
+        } else if (typeof lsIn.stageWave === "object") {
+          for (const k of Object.keys(lsIn.stageWave)) waveMap.set(Number(k), lsIn.stageWave[k] || {});
+        }
+      }
+      role.stage = { levelStage: {
+        clearId: (lsIn && lsIn.clearId) || 0,
+        passId: (lsIn && lsIn.passId) || 0,
+        waveId: (lsIn && lsIn.waveId) || 0,
+        lastBattleId: (lsIn && lsIn.lastBattleId) || 0,
+        recordId: (lsIn && lsIn.recordId) || 0,
+        stageWave: waveMap,
+      } };
       roles.set(role.id, role);
       const ids = userRoles.get(role.username) || [];
       if (!ids.includes(role.id)) ids.push(role.id);

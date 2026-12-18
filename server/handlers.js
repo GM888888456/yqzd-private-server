@@ -115,6 +115,13 @@ function handle(cmd, params, ctx) {
 
     // ---------------- 战斗 ----------------
     case "battle_startbattle": {
+      // 记录当前战斗 stageId，battle_endstagebattle 用它推进关卡进度
+      if (ctx.role && params && params.id) {
+        ctx.role._battleStageId = Number(params.id);
+        if (params.battleType === 1 || params.battleType === undefined) {
+          ctx.role._battleEnterRatio = params.enterRatio;
+        }
+      }
       const stageId = params.id || params.stageId || 0;
       const battleType = params.battleType || 2;
       if (!(stageId > 0)) {
@@ -145,8 +152,30 @@ function handle(cmd, params, ctx) {
       }
       // 2) 首通奖励
       game.stageFirstClearReward(stageId, role.clearedStages).forEach((x) => items.push(x));
-      log(`[battle.end] user=${ctx.username} stage=${stageId} win=${win} drops=${items.length}项`);
-      return { items, wave: params.wave || 0, resultType: win ? 2 : 3, stageId };
+      // 3) 推进关卡进度（对齐客户端 GDLevelStage）
+      const wave = Number(params.wave || 0);
+      try {
+        const ls = role.stage && role.stage.levelStage;
+        if (ls && stageId > 0 && win) {
+          if (!(ls.stageWave instanceof Map)) ls.stageWave = new Map();
+          const prev = ls.stageWave.get(stageId) || { pass: 0, reward: 0 };
+          if (wave > (prev.pass || 0)) ls.stageWave.set(stageId, { pass: wave, reward: prev.reward || 0 });
+          let stageCfg = null;
+          try { stageCfg = getConfig().getById("StagePointCfg", stageId); } catch (e) { stageCfg = null; }
+          const phases = (stageCfg && stageCfg.phase) || [];
+          const isFinalWave = phases.length > 0 && wave >= phases[phases.length - 1];
+          if (isFinalWave) {
+            if (stageId > (ls.clearId || 0)) ls.clearId = stageId;
+            if (stageId > (ls.passId || 0)) ls.passId = stageId;
+          } else if (stageId - 100 > (ls.passId || 0)) {
+            ls.passId = stageId - 100;
+          }
+          if (wave > (ls.waveId || 0)) ls.waveId = wave;
+          role.clearedStages.add(stageId);
+        }
+      } catch (e) { log("[battle.end] stage progress fail: " + (e && e.message)); }
+      log("[battle.end] user=" + ctx.username + " stage=" + stageId + " win=" + win + " wave=" + wave + " clearId=" + (role.stage && role.stage.levelStage.clearId));
+      return { items, wave, resultType: win ? 2 : 3, stageId };
     }
     case "battle_sweepstage": {
       const stageId = params.stageId || params.id || 0;
@@ -197,6 +226,18 @@ function handle(cmd, params, ctx) {
     }
     case "system_chatgetchannelmsg":
       return { messageMap: {} };
+
+    // ---------------- 1.0.16 客户端引导/红点/邮件/任务/排行榜依赖（B05 补实现） ----------------
+    case "role_getservertasklist":
+      return { taskData: {} };
+    case "game_getreddotdata":
+      return { redDotData: {} };
+    case "mail_getallmails":
+      return { start: params.start || 0, mails: [] };
+    case "skill_skillequipplanset":
+      return {};
+    case "rank_gettyperank":
+      return { ranks: [] };
 
     // ---------------- 其它常见服务（兜底成功，避免客户端中断） ----------------
     default: {

@@ -244,7 +244,45 @@ async function handleUcenterRequest(req, res, pathname, query) {
       }
     }
   }
+  // 官方注册机字段：accountNum / registerName / phoneNum（注册用），或 password。
+  // 若请求显式携带账号字段，优先作为稳定身份键（保证同账号同角色，不再随机匿名）。
+  const ACCOUNT_ID_KEYS = ["accountNum", "registerName", "phoneNum", "username", "account"];
+  try {
+    const q2 = new URLSearchParams(query || "");
+    const bo = (() => { try { return JSON.parse(raw.toString("utf8") || "{}"); } catch (e) { return null; } })();
+    for (const k of ACCOUNT_ID_KEYS) {
+      let v = q2.get(k) || (bo && (bo[k] || (bo.account && bo.account[k]))) || "";
+      v = String(v || "").trim();
+      if (v) { identity = v; idSrc = "account:" + k; break; }
+    }
+  } catch (e) { /* ignore */ }
+
   if (!identity) identity = "ucenter_anon_" + crypto.randomBytes(6).toString("hex");
+
+  // 统一账号密码机制：ucenter 登录若携带账号+密码 -> 未注册自动注册、已注册校验密码。
+  const qPass = new URLSearchParams(query || "").get("password") || "";
+  let boPass = "";
+  try { const o = JSON.parse(raw.toString("utf8") || "{}"); boPass = String((o && o.password) || ""); } catch (e) {}
+  const password = String(qPass || boPass || "");
+  if (idSrc.startsWith("account:") && password) {
+    const exists = !!accountManager.get(identity);
+    if (!exists) {
+      const reg = accountManager.register(identity, password);
+      if (!reg.ok) {
+        const buf = Buffer.from(JSON.stringify({ meta: { errCode: 40001, errMsg: reg.error }, code: 40001, message: reg.error, data: null }));
+        res.writeHead(400, { "Content-Type": "application/json", "Content-Length": buf.length });
+        log(`ucenter auto-register FAIL ${identity}: ${reg.error}`); return res.end(buf);
+      }
+      log(`ucenter auto-register ${identity} -> 新账号`);
+    } else {
+      const v = accountManager.verify(identity, password);
+      if (!v.ok) {
+        const buf = Buffer.from(JSON.stringify({ meta: { errCode: 40101, errMsg: "密码错误" }, code: 40101, message: "密码错误", data: null }));
+        res.writeHead(401, { "Content-Type": "application/json", "Content-Length": buf.length });
+        log(`ucenter login FAIL ${identity}: 密码错误`); return res.end(buf);
+      }
+    }
+  }
 
   // 强制注册模式（YQZD_REQUIRE_REGISTER=1）：匿名兜底不再自动建号，
   // 回 40101 让客户端走注册流程（/enroll 页或账号密码登录）。
