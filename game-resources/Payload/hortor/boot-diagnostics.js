@@ -63,7 +63,7 @@
         return event;
     }
     function error(stage, err) {
-        var message = err && err.stack ? err.stack : String(err);
+        var message = err && err.stack ? err.stack : (typeof err === "string" ? err : serializeDetail(err));
         state.errors.push({ stage: stage, message: message });
         report(stage + "_ERROR", message);
     }

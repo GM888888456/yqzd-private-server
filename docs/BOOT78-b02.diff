@@ -1,425 +1,485 @@
+diff --git a/docs/BOOT78-B02-NOTES.md b/docs/BOOT78-B02-NOTES.md
+index 55b9711..526b748 100644
+--- a/docs/BOOT78-B02-NOTES.md
++++ b/docs/BOOT78-B02-NOTES.md
+@@ -1,6 +1,10 @@
+ # 0.1.78 B02：卡 Logo 复现证据与下载链诊断修复
+ 
+-更新时间：2026-12-18 17:50（UTC+8）。基线 0.1.77（b81_fix 客户端线），B02 为 0.1.78 新工程第 2 个构建。
++更新时间：2026-12-18 18:00（UTC+8）。基线 0.1.77（b81_fix 客户端线），B02 为 0.1.78 新工程第 2 个构建。
++
++产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,075 B，CFBundleVersion=2）
++SHA-256：5b995f0f083d8330e276258e58598608ef7fa74c54ae525c3058fff42df4957b
++Release：pvt-v0.1.78-b02（资产 900451116）；全能签源已切 B02。
+ 
+ ## 1. 真机证据链（服务端 bootlog + access）
+ 
 diff --git a/docs/BOOT78-FIX-SUMMARY.md b/docs/BOOT78-FIX-SUMMARY.md
-index 64576f1..9707b6e 100644
+index 9707b6e..3e9e896 100644
 --- a/docs/BOOT78-FIX-SUMMARY.md
 +++ b/docs/BOOT78-FIX-SUMMARY.md
-@@ -48,3 +48,14 @@ BOOT_DIAG_READY → BOOT_START → SYSTEM_INIT → CC_IMPORT → APPLICATION_INI
- ## 五、禁止事项遵守
+@@ -54,7 +54,7 @@ BOOT_DIAG_READY → BOOT_START → SYSTEM_INIT → CC_IMPORT → APPLICATION_INI
+ ## B02（当前交付，取代 B01 rev3）
  
- 未删 HSDK；未伪造 game-init 成功；超时默认不放行（仅诊断开关降级）；原始场景/资源版本未动；网络上报全部 catch 静默、不阻塞启动；基线备份于 /root/yqzd-deploy-backups/boot78-20261218085218/。
-+
-+---
-+
-+## B02（当前交付，取代 B01 rev3）
-+
-+- 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
-+- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
-+- Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
-+- 详细改动与判读：docs/BOOT78-B02-NOTES.md
-+- 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
-+- 已在 live :8443 重启验证（health/manifest78/bootlog 均 200）。
+ - 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
+-- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
++- SHA-256：5b995f0f083d8330e276258e58598608ef7fa74c54ae525c3058fff42df4957b
+ - Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
+ - 详细改动与判读：docs/BOOT78-B02-NOTES.md
+ - 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
 diff --git a/docs/BOOT78-TEST-REPORT.md b/docs/BOOT78-TEST-REPORT.md
-index 77a0e5b..9b4addb 100644
+index 9b4addb..d2aae00 100644
 --- a/docs/BOOT78-TEST-REPORT.md
 +++ b/docs/BOOT78-TEST-REPORT.md
-@@ -57,3 +57,14 @@
- | 场景加载失败 | SCENE_*_ERROR 堆栈 | 探针 PASS |
- | 登录 UI 初始化失败 | LOGIN_UI_VISIBLE_TIMEOUT | 探针 PASS |
- | 服务端日志不可用 | 本地启动不受影响 | 代码 PASS |
-+
-+---
-+
-+## B02（当前交付，取代 B01 rev3）
-+
-+- 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
-+- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
-+- Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
-+- 详细改动与判读：docs/BOOT78-B02-NOTES.md
-+- 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
-+- 已在 live :8443 重启验证（health/manifest78/bootlog 均 200）。
+@@ -63,7 +63,7 @@
+ ## B02（当前交付，取代 B01 rev3）
+ 
+ - 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
+-- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
++- SHA-256：5b995f0f083d8330e276258e58598608ef7fa74c54ae525c3058fff42df4957b
+ - Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
+ - 详细改动与判读：docs/BOOT78-B02-NOTES.md
+ - 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
+diff --git a/docs/BOOT78-b02.diff b/docs/BOOT78-b02.diff
+index 3e40410..e69de29 100644
+--- a/docs/BOOT78-b02.diff
++++ b/docs/BOOT78-b02.diff
+@@ -1,425 +0,0 @@
+-diff --git a/docs/BOOT78-FIX-SUMMARY.md b/docs/BOOT78-FIX-SUMMARY.md
+-index 64576f1..9707b6e 100644
+---- a/docs/BOOT78-FIX-SUMMARY.md
+-+++ b/docs/BOOT78-FIX-SUMMARY.md
+-@@ -48,3 +48,14 @@ BOOT_DIAG_READY → BOOT_START → SYSTEM_INIT → CC_IMPORT → APPLICATION_INI
+- ## 五、禁止事项遵守
+- 
+- 未删 HSDK；未伪造 game-init 成功；超时默认不放行（仅诊断开关降级）；原始场景/资源版本未动；网络上报全部 catch 静默、不阻塞启动；基线备份于 /root/yqzd-deploy-backups/boot78-20261218085218/。
+-+
+-+---
+-+
+-+## B02（当前交付，取代 B01 rev3）
+-+
+-+- 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
+-+- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
+-+- Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
+-+- 详细改动与判读：docs/BOOT78-B02-NOTES.md
+-+- 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
+-+- 已在 live :8443 重启验证（health/manifest78/bootlog 均 200）。
+-diff --git a/docs/BOOT78-TEST-REPORT.md b/docs/BOOT78-TEST-REPORT.md
+-index 77a0e5b..9b4addb 100644
+---- a/docs/BOOT78-TEST-REPORT.md
+-+++ b/docs/BOOT78-TEST-REPORT.md
+-@@ -57,3 +57,14 @@
+- | 场景加载失败 | SCENE_*_ERROR 堆栈 | 探针 PASS |
+- | 登录 UI 初始化失败 | LOGIN_UI_VISIBLE_TIMEOUT | 探针 PASS |
+- | 服务端日志不可用 | 本地启动不受影响 | 代码 PASS |
+-+
+-+---
+-+
+-+## B02（当前交付，取代 B01 rev3）
+-+
+-+- 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
+-+- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
+-+- Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
+-+- 详细改动与判读：docs/BOOT78-B02-NOTES.md
+-+- 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
+-+- 已在 live :8443 重启验证（health/manifest78/bootlog 均 200）。
+-diff --git a/game-resources/Payload/hortor/boot-diagnostics.js b/game-resources/Payload/hortor/boot-diagnostics.js
+-index f41c965..2a9d3e7 100644
+---- a/game-resources/Payload/hortor/boot-diagnostics.js
+-+++ b/game-resources/Payload/hortor/boot-diagnostics.js
+-@@ -10,7 +10,7 @@
+-     var startedAt = Date.now();
+-     var state = {
+-         version: (typeof env !== "undefined" && env.APP_VERSION) || "0.1.78",
+--        build: (typeof env !== "undefined" && env.PVT_BUILD) || "B01",
+-+        build: (typeof env !== "undefined" && env.PVT_BUILD) || "B02",
+-         stage: "BOOT_START",
+-         errors: [],
+-         history: []
+-@@ -28,13 +28,18 @@
+-     }
+-     var deviceId = deviceId();
+-     var sid = "s" + startedAt.toString(36);
+-+    function serializeDetail(detail) {
+-+        if (detail == null) return "";
+-+        if (typeof detail === "string") return detail.slice(0, 900);
+-+        try { return JSON.stringify(detail).slice(0, 900); } catch (e) { return String(detail).slice(0, 900); }
+-+    }
+-     function beacon(stage, detail) {
+-         try {
+-             if (typeof fetch !== "function") return;
+-             var server = (typeof env !== "undefined" && env.APP_SERVER) ? env.APP_SERVER : "";
+-             if (!server) return;
+-             var url = server + "/bootlog?ev=stage&name=" + encodeURIComponent(stage) +
+--                "&detail=" + encodeURIComponent(String(detail).slice(0, 600)) +
+-+                "&detail=" + encodeURIComponent(serializeDetail(detail).slice(0, 600)) +
+-                 "&t=" + Date.now() +
+-                 "&id=" + encodeURIComponent(deviceId) +
+-                 "&v=" + encodeURIComponent(state.version) +
+-@@ -45,7 +50,7 @@
+-     function report(stage, detail) {
+-         var event = {
+-             stage: stage,
+--            detail: String(detail == null ? "" : detail),
+-+            detail: serializeDetail(detail),
+-             elapsed: Date.now() - startedAt,
+-             timestamp: Date.now(),
+-             sid: sid
+-diff --git a/game-resources/Payload/hortor/env.js b/game-resources/Payload/hortor/env.js
+-index cfdbdea..ccd6975 100644
+---- a/game-resources/Payload/hortor/env.js
+-+++ b/game-resources/Payload/hortor/env.js
+-@@ -37,7 +37,7 @@
+-     env.APP_STAGE = 'production';
+-     env.APP_MODE = 'release';
+-     env.APP_VERSION = '0.1.78';
+--    env.PVT_BUILD = 'B01';
+-+    env.PVT_BUILD = 'B02';
+-     env.APP_HOT_UPDATE_VERSION = '0.0.1';
+-     env.APP_DEBUG = false;
+-     env.APP_CDN = 'http://103.149.93.127:8443/ios';
+-diff --git a/game-resources/Payload/jsb-adapter/engine-adapter.js b/game-resources/Payload/jsb-adapter/engine-adapter.js
+-index eb7fbb5..5f8cc0d 100644
+---- a/game-resources/Payload/jsb-adapter/engine-adapter.js
+-+++ b/game-resources/Payload/jsb-adapter/engine-adapter.js
+-@@ -145,7 +145,7 @@
+-       deleteInterval: 500,
+-       writeFileInterval: 2000,
+-       cachedFiles: null,
+--      version: '1.1',
+-+      version: '1.4',
+-       getCache(url) {
+-         this.updateLastTime(url);
+-         return this.cachedFiles.has(url) ? `${this.cacheDir}/${this.cachedFiles.get(url).url}` : '';
+-@@ -1280,19 +1280,28 @@
+-         });
+-         tempDir = `${fsUtils.getUserDataPath()}/temp`;
+-         !fs.isDirectoryExist(tempDir) && fs.createDirectory(tempDir);
+-+        const bd = globalThis.BootDiagnostics;
+-         jsb_downloader.onSuccess = task => {
+--          if (!downloading.has(task.requestURL)) return;
+-+          if (!downloading.has(task.requestURL)) {
+-+            if (bd) bd.report('DL_ORPHAN_SUCCESS', { url: task && task.requestURL });
+-+            return;
+-+          }
+-           const {
+-             onComplete
+-           } = downloading.remove(task.requestURL);
+-+          if (bd) bd.report('DL_OK', { url: task.requestURL, path: task.storagePath });
+-           onComplete && onComplete(null, task.storagePath);
+-         };
+-         jsb_downloader.onError = (task, errorCode, errorCodeInternal, errorStr) => {
+--          if (!downloading.has(task.requestURL)) return;
+-+          if (!downloading.has(task.requestURL)) {
+-+            if (bd) bd.report('DL_ORPHAN_ERROR', { url: task && task.requestURL, err: String(errorStr) });
+-+            return;
+-+          }
+-           const {
+-             onComplete
+-           } = downloading.remove(task.requestURL);
+--          cc.error(`Download file failed: path: ${task.requestURL} message: ${errorStr}, ${errorCode}`);
+-+          if (bd) bd.error('DL_FAIL', { url: task.requestURL, code: errorCode, err: String(errorStr) });
+-+          cc.error("Download file failed: path: " + task.requestURL + " message: " + errorStr + ", " + errorCode);
+-           onComplete(new Error(errorStr), null);
+-         };
+-         jsb_downloader.onProgress = (task, bytesReceived, totalBytesReceived, totalBytesExpected) => {
+-@@ -1323,13 +1332,27 @@
+-         }
+-       },
+-       downloadFile(remoteUrl, filePath, header, onProgress, onComplete) {
+-+        const prev = downloading.has(remoteUrl) ? downloading.remove(remoteUrl) : null;
+-+        if (prev && globalThis.BootDiagnostics) globalThis.BootDiagnostics.report('DL_DUPLICATE', { url: remoteUrl });
+-         downloading.add(remoteUrl, {
+--          onProgress,
+--          onComplete
+-+          onProgress: (a, b) => {
+-+            try { prev && prev.onProgress && prev.onProgress(a, b); } catch (e) {}
+-+            try { onProgress && onProgress(a, b); } catch (e) {}
+-+          },
+-+          onComplete: (err, path) => {
+-+            try { prev && prev.onComplete && prev.onComplete(err, path); } catch (e) {}
+-+            try { onComplete && onComplete(err, path); } catch (e) {}
+-+          }
+-         });
+-         let storagePath = filePath;
+--        if (!storagePath) storagePath = `${tempDir}/${performance.now()}${cc.path.extname(remoteUrl)}`;
+--        jsb_downloader.createDownloadTask(remoteUrl, storagePath, header);
+-+        if (!storagePath) storagePath = tempDir + '/' + performance.now() + cc.path.extname(remoteUrl);
+-+        try {
+-+          jsb_downloader.createDownloadTask(remoteUrl, storagePath, header);
+-+        } catch (e) {
+-+          const rec = downloading.remove(remoteUrl);
+-+          if (globalThis.BootDiagnostics) globalThis.BootDiagnostics.error('DL_CREATE_TASK', { url: remoteUrl, error: String(e && e.stack || e) });
+-+          rec && rec.onComplete && rec.onComplete(e, null);
+-+        }
+-       },
+-       saveFile(srcPath, destPath, onComplete) {
+-         let err = null;
+-@@ -1731,33 +1754,73 @@
+-         onComplete = options;
+-         options = null;
+-       }
+-+      options = options || {};
+-+      const bd = globalThis.BootDiagnostics;
+-       if (loadedScripts[url]) {
+-+        if (bd) bd.report('ASSET_SCRIPT_ALREADY_LOADED', { url });
+-         onComplete && onComplete();
+-         return;
+-       }
+--      download(url, (src, options, onComplete) => {
+--        if (window.oh && window.scriptEngineType === 'napi') {
+--          // TODO(qgh):OpenHarmony does not currently support dynamic require expressions
+--          window.oh.loadModule(src);
+--        } else if (__EDITOR__) {
+--          // in editor mode,require is from electron,__require is from engine
+--          globalThis.__require(src);
+--        } else {
+--          globalThis.require(src);
+-+      if (bd) bd.report('ASSET_SCRIPT_START', { url });
+-+      const tryRequire = (src, opts, cb) => {
+-+        try {
+-+          if (window.oh && window.scriptEngineType === 'napi') {
+-+            window.oh.loadModule(src);
+-+          } else if (__EDITOR__) {
+-+            globalThis.__require(src);
+-+          } else {
+-+            globalThis.require(src);
+-+          }
+-+          loadedScripts[url] = true;
+-+          if (bd) bd.report('ASSET_SCRIPT_OK', { url, src });
+-+          cb(null);
+-+        } catch (e) {
+-+          if (bd) bd.error('ASSET_SCRIPT_REQUIRE', { url, src, error: String(e && e.stack || e) });
+-+          try { cacheManager.removeCache(url); } catch (e2) {}
+-+          if (!opts.__pvtScriptRetry) {
+-+            const retryOptions = Object.assign({}, opts, { reload: true, __pvtScriptRetry: true });
+-+            if (bd) bd.report('ASSET_SCRIPT_RETRY', { url });
+-+            download(url, (src2, opts2, cb2) => tryRequire(src2, opts2, cb2), retryOptions, retryOptions.onFileProgress, cb);
+-+          } else {
+-+            cb(e);
+-+          }
+-         }
+--        loadedScripts[url] = true;
+--        onComplete && onComplete(null);
+--      }, options, options.onFileProgress, onComplete);
+-+      };
+-+      download(url, (src, opts, cb) => tryRequire(src, opts, cb), options, options.onFileProgress, onComplete);
+-     }
+-     function download(url, func, options, onFileProgress, onComplete) {
+-+      options = options || {};
+-+      const bd = globalThis.BootDiagnostics;
+-       const result = transformUrl(url, options);
+-+      if (result.inCache) {
+-+        let exists = true;
+-+        try {
+-+          exists = !!(jsb && jsb.fileUtils && jsb.fileUtils.isFileExist && jsb.fileUtils.isFileExist(result.url));
+-+        } catch (e) { exists = true; }
+-+        if (!exists) {
+-+          if (bd) bd.report('ASSET_CACHE_MISSING', { url, cache: result.url });
+-+          try { cacheManager.removeCache(url); } catch (e) {}
+-+          result.inCache = false;
+-+          result.url = url;
+-+        }
+-+      }
+-+      if (bd) bd.report('ASSET_DL_MODE', { url, mode: result.inLocal ? 'local' : (result.inCache ? 'cache' : 'network') });
+-+      const invoke = (src, opts, cb) => {
+-+        try {
+-+          func(src, opts, cb);
+-+        } catch (e) {
+-+          if (bd) bd.error('ASSET_FUNC_THROW', { url, src, error: String(e && e.stack || e) });
+-+          cb(e);
+-+        }
+-+      };
+-       if (result.inLocal) {
+--        func(result.url, options, onComplete);
+-+        invoke(result.url, options, onComplete);
+-       } else if (result.inCache) {
+-         cacheManager.updateLastTime(url);
+--        func(result.url, options, (err, data) => {
+-+        invoke(result.url, options, (err, data) => {
+-           if (err) {
+-             cacheManager.removeCache(url);
+-+            if (bd) bd.report('ASSET_CACHE_FAILED', { url, error: String(err && err.message || err) });
+-           }
+-           onComplete(err, data);
+-         });
+-@@ -1768,12 +1831,15 @@
+-         if (failureRecord) {
+-           storagePath = failureRecord.storagePath;
+-         } else if (options.__cacheBundleRoot__) {
+--          storagePath = `${options.__cacheBundleRoot__}/${time}${suffix++}${cc.path.extname(url)}`;
+-+          storagePath = options.__cacheBundleRoot__ + '/' + time + (suffix++) + cc.path.extname(url);
+-         } else {
+--          storagePath = `${time}${suffix++}${cc.path.extname(url)}`;
+-+          storagePath = '' + time + (suffix++) + cc.path.extname(url);
+-         }
+--        downloadFile(url, `${cacheManager.cacheDir}/${storagePath}`, options.header, onFileProgress, (err, path) => {
+-+        if (bd) bd.report('ASSET_DL_START', { url, storagePath });
+-+        const t0 = Date.now();
+-+        downloadFile(url, cacheManager.cacheDir + '/' + storagePath, options.header, onFileProgress, (err, path) => {
+-           if (err) {
+-+            if (bd) bd.error('ASSET_DL_FAIL', { url, ms: Date.now() - t0, error: String(err && err.message || err) });
+-             if (failureRecord) {
+-               failureRecord.retryCount++;
+-               if (failureRecord.retryCount >= maxRetryCountFromBreakpoint) {
+-@@ -1789,7 +1855,8 @@
+-             return;
+-           }
+-           delete failureMap[url];
+--          func(path, options, (err, data) => {
+-+          if (bd) bd.report('ASSET_DL_OK', { url, ms: Date.now() - t0 });
+-+          invoke(path, options, (err, data) => {
+-             if (!err) {
+-               cacheManager.cacheFile(url, storagePath, options.__cacheBundleRoot__);
+-             }
+-@@ -1862,6 +1929,7 @@
+-       download(url, parseJson, options, options.onFileProgress, onComplete);
+-     }
+-     function downloadBundle(nameOrUrl, options, onComplete) {
+-+      const bd = globalThis.BootDiagnostics;
+-       const bundleName = cc.path.basename(nameOrUrl);
+-       const version = options.version || downloader.bundleVers[bundleName];
+-       let url;
+-@@ -1869,31 +1937,44 @@
+-         url = nameOrUrl;
+-         cacheManager.makeBundleFolder(bundleName);
+-       } else if (downloader.remoteBundles.indexOf(bundleName) !== -1) {
+--        url = `${downloader.remoteServerAddress}remote/${bundleName}`;
+-+        url = downloader.remoteServerAddress + 'remote/' + bundleName;
+-         cacheManager.makeBundleFolder(bundleName);
+-       } else {
+--        url = `assets/${bundleName}`;
+-+        url = 'assets/' + bundleName;
+-       }
+--      const config = `${url}/cc.config.${version ? `${version}.` : ''}json`;
+-+      const config = url + '/cc.config.' + (version ? version + '.' : '') + 'json';
+-       options.__cacheBundleRoot__ = bundleName;
+-+      if (bd) bd.report('BUNDLE_DL_CONFIG_START', { bundle: bundleName, version: version || '', url: config });
+-+      const t0 = Date.now();
+-       downloadJson(config, options, (err, response) => {
+-         if (err) {
+-+          if (bd) bd.error('BUNDLE_DL_CONFIG_FAIL', { bundle: bundleName, url: config, ms: Date.now() - t0, error: String(err && err.message || err) });
+-           onComplete(err, null);
+-           return;
+-         }
+--        const out = response;
+--        out && (out.base = `${url}/`);
+--        if (out.hasPreloadScript) {
+--          const js = `${url}/index.${version ? `${version}.` : ''}${out.encrypted ? 'jsc' : `js`}`;
+--          downloadScript(js, options, err => {
+--            if (err) {
+--              onComplete(err, null);
+--              return;
+--            }
+-+        if (bd) bd.report('BUNDLE_DL_CONFIG_OK', { bundle: bundleName, version: version || '', url: config, ms: Date.now() - t0, hasPreloadScript: !!(response && response.hasPreloadScript) });
+-+        try {
+-+          const out = response;
+-+          out && (out.base = url + '/');
+-+          if (out.hasPreloadScript) {
+-+            const js = url + '/index.' + (version ? version + '.' : '') + (out.encrypted ? 'jsc' : 'js');
+-+            if (bd) bd.report('BUNDLE_DL_SCRIPT_START', { bundle: bundleName, url: js });
+-+            const s0 = Date.now();
+-+            downloadScript(js, options, scriptErr => {
+-+              if (scriptErr) {
+-+                if (bd) bd.error('BUNDLE_DL_SCRIPT_FAIL', { bundle: bundleName, url: js, ms: Date.now() - s0, error: String(scriptErr && scriptErr.message || scriptErr) });
+-+                onComplete(scriptErr, null);
+-+                return;
+-+              }
+-+              if (bd) bd.report('BUNDLE_DL_SCRIPT_OK', { bundle: bundleName, url: js, ms: Date.now() - s0 });
+-+              onComplete(null, out);
+-+            });
+-+          } else {
+-             onComplete(null, out);
+--          });
+--        } else {
+--          onComplete(null, out);
+-+          }
+-+        } catch (e) {
+-+          if (bd) bd.error('BUNDLE_DL_EXCEPTION', { bundle: bundleName, error: String(e && e.stack || e) });
+-+          onComplete(e, null);
+-         }
+-       });
+-     }
+-diff --git a/game-resources/Payload/main.js b/game-resources/Payload/main.js
+-index b23ac28..8c17e8f 100644
+---- a/game-resources/Payload/main.js
+-+++ b/game-resources/Payload/main.js
+-@@ -89,7 +89,7 @@ function installEngineProbes(cc) {
+-                 try {
+-                     const sc = D.getScene && D.getScene();
+-                     const bundles = [];
+--                    if (am && am.bundles) { for (const k in am.bundles) bundles.push(k); }
+-+                    if (am && am.bundles) { try { am.bundles.forEach((b, k) => bundles.push(k)); } catch (e) {} if (!bundles.length && am.bundles._map) { try { Object.keys(am.bundles._map).forEach((k) => bundles.push(k)); } catch (e) {} } }
+-                     stage("ASSET_STATE", { bundles: bundles.join(","), scene: (sc && sc.name) || "", poll });
+-                 } catch (e) {}
+-                 if (poll >= 45) clearInterval(ptimer);
+-@@ -122,7 +122,9 @@ function installEngineProbes(cc) {
+-     } catch (e) { fail("ENGINE_PROBE", e); }
+- }
+- 
+-+let appStarted = false;
+- async function boot() {
+-+    const bootT0 = Date.now();
+-     stage("BOOT_START");
+-     const { Application } = await System.import('./application.4f911.js');
+-     const application = new Application();
+-@@ -145,7 +147,7 @@ async function boot() {
+-             return globalThis.loadManifest().then((overrideSettings) => {
+-                 if (!overrideSettings || !overrideSettings.bundleVers) { stage("MANIFEST_DELEGATE_SKIPPED"); return; }
+-                 globalThis.builtinVers = Object.assign({}, result.assets.bundleVers);
+--                const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])];
+-+                const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])].filter(b => b !== "internal");
+-                 const bundleVers = Object.assign(result.assets.bundleVers, overrideSettings.bundleVers);
+-                 const diff = [];
+-                 for (const k of Object.keys(overrideSettings.bundleVers)) {
+-@@ -176,7 +178,21 @@ async function boot() {
+-     }
+- 
+-     stage("APPLICATION_START");
+-+    const stallDetail = () => {
+-+        try {
+-+            const am2 = cc.assetManager;
+-+            const names = [];
+-+            if (am2 && am2.bundles) {
+-+                try { am2.bundles.forEach((b, k) => names.push(k)); } catch (e) {}
+-+                if (!names.length && am2.bundles._map) { try { Object.keys(am2.bundles._map).forEach((k) => names.push(k)); } catch (e) {} }
+-+            }
+-+            const sc = cc.director && cc.director.getScene && cc.director.getScene();
+-+            return { elapsedMs: Date.now() - bootT0, stage: (BD && BD.state && BD.state.stage) || "", bundles: names.join(","), scene: (sc && sc.name) || "" };
+-+        } catch (e) { return { error: String(e) }; }
+-+    };
+-+    [15000, 30000, 45000].forEach((ms) => setTimeout(() => { if (!appStarted) stage("BOOT_STALL", Object.assign({ afterMs: ms }, stallDetail())); }, ms));
+-     await application.start();
+-+    appStarted = true;
+-     stage("APPLICATION_STARTED");
+- }
+- 
+-diff --git a/server/index.js b/server/index.js
+-index 70762f8..b48fe7a 100644
+---- a/server/index.js
+-+++ b/server/index.js
+-@@ -48,6 +48,11 @@ function log(...a) { console.log(ts(), ...a); }
+- const roleSeqMap = new Map();
+- 
+- const httpServer = http.createServer(createHttpHandler());
+-+// B02: startup downloads have 5-10s idle gaps; keep sockets alive across them
+-+httpServer.keepAliveTimeout = 65000;
+-+httpServer.headersTimeout = 70000;
+-+httpServer.requestTimeout = 0;
+-+httpServer.timeout = 0;
+- 
+- // ---------------- WebSocket 游戏服 ----------------
+- const ws = attachWebSocket(httpServer, {
 diff --git a/game-resources/Payload/hortor/boot-diagnostics.js b/game-resources/Payload/hortor/boot-diagnostics.js
-index f41c965..2a9d3e7 100644
+index 2a9d3e7..eed1603 100644
 --- a/game-resources/Payload/hortor/boot-diagnostics.js
 +++ b/game-resources/Payload/hortor/boot-diagnostics.js
-@@ -10,7 +10,7 @@
-     var startedAt = Date.now();
-     var state = {
-         version: (typeof env !== "undefined" && env.APP_VERSION) || "0.1.78",
--        build: (typeof env !== "undefined" && env.PVT_BUILD) || "B01",
-+        build: (typeof env !== "undefined" && env.PVT_BUILD) || "B02",
-         stage: "BOOT_START",
-         errors: [],
-         history: []
-@@ -28,13 +28,18 @@
+@@ -63,7 +63,7 @@
+         return event;
      }
-     var deviceId = deviceId();
-     var sid = "s" + startedAt.toString(36);
-+    function serializeDetail(detail) {
-+        if (detail == null) return "";
-+        if (typeof detail === "string") return detail.slice(0, 900);
-+        try { return JSON.stringify(detail).slice(0, 900); } catch (e) { return String(detail).slice(0, 900); }
-+    }
-     function beacon(stage, detail) {
-         try {
-             if (typeof fetch !== "function") return;
-             var server = (typeof env !== "undefined" && env.APP_SERVER) ? env.APP_SERVER : "";
-             if (!server) return;
-             var url = server + "/bootlog?ev=stage&name=" + encodeURIComponent(stage) +
--                "&detail=" + encodeURIComponent(String(detail).slice(0, 600)) +
-+                "&detail=" + encodeURIComponent(serializeDetail(detail).slice(0, 600)) +
-                 "&t=" + Date.now() +
-                 "&id=" + encodeURIComponent(deviceId) +
-                 "&v=" + encodeURIComponent(state.version) +
-@@ -45,7 +50,7 @@
-     function report(stage, detail) {
-         var event = {
-             stage: stage,
--            detail: String(detail == null ? "" : detail),
-+            detail: serializeDetail(detail),
-             elapsed: Date.now() - startedAt,
-             timestamp: Date.now(),
-             sid: sid
-diff --git a/game-resources/Payload/hortor/env.js b/game-resources/Payload/hortor/env.js
-index cfdbdea..ccd6975 100644
---- a/game-resources/Payload/hortor/env.js
-+++ b/game-resources/Payload/hortor/env.js
-@@ -37,7 +37,7 @@
-     env.APP_STAGE = 'production';
-     env.APP_MODE = 'release';
-     env.APP_VERSION = '0.1.78';
--    env.PVT_BUILD = 'B01';
-+    env.PVT_BUILD = 'B02';
-     env.APP_HOT_UPDATE_VERSION = '0.0.1';
-     env.APP_DEBUG = false;
-     env.APP_CDN = 'http://103.149.93.127:8443/ios';
-diff --git a/game-resources/Payload/jsb-adapter/engine-adapter.js b/game-resources/Payload/jsb-adapter/engine-adapter.js
-index eb7fbb5..5f8cc0d 100644
---- a/game-resources/Payload/jsb-adapter/engine-adapter.js
-+++ b/game-resources/Payload/jsb-adapter/engine-adapter.js
-@@ -145,7 +145,7 @@
-       deleteInterval: 500,
-       writeFileInterval: 2000,
-       cachedFiles: null,
--      version: '1.1',
-+      version: '1.4',
-       getCache(url) {
-         this.updateLastTime(url);
-         return this.cachedFiles.has(url) ? `${this.cacheDir}/${this.cachedFiles.get(url).url}` : '';
-@@ -1280,19 +1280,28 @@
-         });
-         tempDir = `${fsUtils.getUserDataPath()}/temp`;
-         !fs.isDirectoryExist(tempDir) && fs.createDirectory(tempDir);
-+        const bd = globalThis.BootDiagnostics;
-         jsb_downloader.onSuccess = task => {
--          if (!downloading.has(task.requestURL)) return;
-+          if (!downloading.has(task.requestURL)) {
-+            if (bd) bd.report('DL_ORPHAN_SUCCESS', { url: task && task.requestURL });
-+            return;
-+          }
-           const {
-             onComplete
-           } = downloading.remove(task.requestURL);
-+          if (bd) bd.report('DL_OK', { url: task.requestURL, path: task.storagePath });
-           onComplete && onComplete(null, task.storagePath);
-         };
-         jsb_downloader.onError = (task, errorCode, errorCodeInternal, errorStr) => {
--          if (!downloading.has(task.requestURL)) return;
-+          if (!downloading.has(task.requestURL)) {
-+            if (bd) bd.report('DL_ORPHAN_ERROR', { url: task && task.requestURL, err: String(errorStr) });
-+            return;
-+          }
-           const {
-             onComplete
-           } = downloading.remove(task.requestURL);
--          cc.error(`Download file failed: path: ${task.requestURL} message: ${errorStr}, ${errorCode}`);
-+          if (bd) bd.error('DL_FAIL', { url: task.requestURL, code: errorCode, err: String(errorStr) });
-+          cc.error("Download file failed: path: " + task.requestURL + " message: " + errorStr + ", " + errorCode);
-           onComplete(new Error(errorStr), null);
-         };
-         jsb_downloader.onProgress = (task, bytesReceived, totalBytesReceived, totalBytesExpected) => {
-@@ -1323,13 +1332,27 @@
-         }
-       },
-       downloadFile(remoteUrl, filePath, header, onProgress, onComplete) {
-+        const prev = downloading.has(remoteUrl) ? downloading.remove(remoteUrl) : null;
-+        if (prev && globalThis.BootDiagnostics) globalThis.BootDiagnostics.report('DL_DUPLICATE', { url: remoteUrl });
-         downloading.add(remoteUrl, {
--          onProgress,
--          onComplete
-+          onProgress: (a, b) => {
-+            try { prev && prev.onProgress && prev.onProgress(a, b); } catch (e) {}
-+            try { onProgress && onProgress(a, b); } catch (e) {}
-+          },
-+          onComplete: (err, path) => {
-+            try { prev && prev.onComplete && prev.onComplete(err, path); } catch (e) {}
-+            try { onComplete && onComplete(err, path); } catch (e) {}
-+          }
-         });
-         let storagePath = filePath;
--        if (!storagePath) storagePath = `${tempDir}/${performance.now()}${cc.path.extname(remoteUrl)}`;
--        jsb_downloader.createDownloadTask(remoteUrl, storagePath, header);
-+        if (!storagePath) storagePath = tempDir + '/' + performance.now() + cc.path.extname(remoteUrl);
-+        try {
-+          jsb_downloader.createDownloadTask(remoteUrl, storagePath, header);
-+        } catch (e) {
-+          const rec = downloading.remove(remoteUrl);
-+          if (globalThis.BootDiagnostics) globalThis.BootDiagnostics.error('DL_CREATE_TASK', { url: remoteUrl, error: String(e && e.stack || e) });
-+          rec && rec.onComplete && rec.onComplete(e, null);
-+        }
-       },
-       saveFile(srcPath, destPath, onComplete) {
-         let err = null;
-@@ -1731,33 +1754,73 @@
-         onComplete = options;
-         options = null;
-       }
-+      options = options || {};
-+      const bd = globalThis.BootDiagnostics;
-       if (loadedScripts[url]) {
-+        if (bd) bd.report('ASSET_SCRIPT_ALREADY_LOADED', { url });
-         onComplete && onComplete();
-         return;
-       }
--      download(url, (src, options, onComplete) => {
--        if (window.oh && window.scriptEngineType === 'napi') {
--          // TODO(qgh):OpenHarmony does not currently support dynamic require expressions
--          window.oh.loadModule(src);
--        } else if (__EDITOR__) {
--          // in editor mode,require is from electron,__require is from engine
--          globalThis.__require(src);
--        } else {
--          globalThis.require(src);
-+      if (bd) bd.report('ASSET_SCRIPT_START', { url });
-+      const tryRequire = (src, opts, cb) => {
-+        try {
-+          if (window.oh && window.scriptEngineType === 'napi') {
-+            window.oh.loadModule(src);
-+          } else if (__EDITOR__) {
-+            globalThis.__require(src);
-+          } else {
-+            globalThis.require(src);
-+          }
-+          loadedScripts[url] = true;
-+          if (bd) bd.report('ASSET_SCRIPT_OK', { url, src });
-+          cb(null);
-+        } catch (e) {
-+          if (bd) bd.error('ASSET_SCRIPT_REQUIRE', { url, src, error: String(e && e.stack || e) });
-+          try { cacheManager.removeCache(url); } catch (e2) {}
-+          if (!opts.__pvtScriptRetry) {
-+            const retryOptions = Object.assign({}, opts, { reload: true, __pvtScriptRetry: true });
-+            if (bd) bd.report('ASSET_SCRIPT_RETRY', { url });
-+            download(url, (src2, opts2, cb2) => tryRequire(src2, opts2, cb2), retryOptions, retryOptions.onFileProgress, cb);
-+          } else {
-+            cb(e);
-+          }
-         }
--        loadedScripts[url] = true;
--        onComplete && onComplete(null);
--      }, options, options.onFileProgress, onComplete);
-+      };
-+      download(url, (src, opts, cb) => tryRequire(src, opts, cb), options, options.onFileProgress, onComplete);
+     function error(stage, err) {
+-        var message = err && err.stack ? err.stack : String(err);
++        var message = err && err.stack ? err.stack : (typeof err === "string" ? err : serializeDetail(err));
+         state.errors.push({ stage: stage, message: message });
+         report(stage + "_ERROR", message);
      }
-     function download(url, func, options, onFileProgress, onComplete) {
-+      options = options || {};
-+      const bd = globalThis.BootDiagnostics;
-       const result = transformUrl(url, options);
-+      if (result.inCache) {
-+        let exists = true;
-+        try {
-+          exists = !!(jsb && jsb.fileUtils && jsb.fileUtils.isFileExist && jsb.fileUtils.isFileExist(result.url));
-+        } catch (e) { exists = true; }
-+        if (!exists) {
-+          if (bd) bd.report('ASSET_CACHE_MISSING', { url, cache: result.url });
-+          try { cacheManager.removeCache(url); } catch (e) {}
-+          result.inCache = false;
-+          result.url = url;
-+        }
-+      }
-+      if (bd) bd.report('ASSET_DL_MODE', { url, mode: result.inLocal ? 'local' : (result.inCache ? 'cache' : 'network') });
-+      const invoke = (src, opts, cb) => {
-+        try {
-+          func(src, opts, cb);
-+        } catch (e) {
-+          if (bd) bd.error('ASSET_FUNC_THROW', { url, src, error: String(e && e.stack || e) });
-+          cb(e);
-+        }
-+      };
-       if (result.inLocal) {
--        func(result.url, options, onComplete);
-+        invoke(result.url, options, onComplete);
-       } else if (result.inCache) {
-         cacheManager.updateLastTime(url);
--        func(result.url, options, (err, data) => {
-+        invoke(result.url, options, (err, data) => {
-           if (err) {
-             cacheManager.removeCache(url);
-+            if (bd) bd.report('ASSET_CACHE_FAILED', { url, error: String(err && err.message || err) });
-           }
-           onComplete(err, data);
-         });
-@@ -1768,12 +1831,15 @@
-         if (failureRecord) {
-           storagePath = failureRecord.storagePath;
-         } else if (options.__cacheBundleRoot__) {
--          storagePath = `${options.__cacheBundleRoot__}/${time}${suffix++}${cc.path.extname(url)}`;
-+          storagePath = options.__cacheBundleRoot__ + '/' + time + (suffix++) + cc.path.extname(url);
-         } else {
--          storagePath = `${time}${suffix++}${cc.path.extname(url)}`;
-+          storagePath = '' + time + (suffix++) + cc.path.extname(url);
-         }
--        downloadFile(url, `${cacheManager.cacheDir}/${storagePath}`, options.header, onFileProgress, (err, path) => {
-+        if (bd) bd.report('ASSET_DL_START', { url, storagePath });
-+        const t0 = Date.now();
-+        downloadFile(url, cacheManager.cacheDir + '/' + storagePath, options.header, onFileProgress, (err, path) => {
-           if (err) {
-+            if (bd) bd.error('ASSET_DL_FAIL', { url, ms: Date.now() - t0, error: String(err && err.message || err) });
-             if (failureRecord) {
-               failureRecord.retryCount++;
-               if (failureRecord.retryCount >= maxRetryCountFromBreakpoint) {
-@@ -1789,7 +1855,8 @@
-             return;
-           }
-           delete failureMap[url];
--          func(path, options, (err, data) => {
-+          if (bd) bd.report('ASSET_DL_OK', { url, ms: Date.now() - t0 });
-+          invoke(path, options, (err, data) => {
-             if (!err) {
-               cacheManager.cacheFile(url, storagePath, options.__cacheBundleRoot__);
-             }
-@@ -1862,6 +1929,7 @@
-       download(url, parseJson, options, options.onFileProgress, onComplete);
-     }
-     function downloadBundle(nameOrUrl, options, onComplete) {
-+      const bd = globalThis.BootDiagnostics;
-       const bundleName = cc.path.basename(nameOrUrl);
-       const version = options.version || downloader.bundleVers[bundleName];
-       let url;
-@@ -1869,31 +1937,44 @@
-         url = nameOrUrl;
-         cacheManager.makeBundleFolder(bundleName);
-       } else if (downloader.remoteBundles.indexOf(bundleName) !== -1) {
--        url = `${downloader.remoteServerAddress}remote/${bundleName}`;
-+        url = downloader.remoteServerAddress + 'remote/' + bundleName;
-         cacheManager.makeBundleFolder(bundleName);
-       } else {
--        url = `assets/${bundleName}`;
-+        url = 'assets/' + bundleName;
-       }
--      const config = `${url}/cc.config.${version ? `${version}.` : ''}json`;
-+      const config = url + '/cc.config.' + (version ? version + '.' : '') + 'json';
-       options.__cacheBundleRoot__ = bundleName;
-+      if (bd) bd.report('BUNDLE_DL_CONFIG_START', { bundle: bundleName, version: version || '', url: config });
-+      const t0 = Date.now();
-       downloadJson(config, options, (err, response) => {
-         if (err) {
-+          if (bd) bd.error('BUNDLE_DL_CONFIG_FAIL', { bundle: bundleName, url: config, ms: Date.now() - t0, error: String(err && err.message || err) });
-           onComplete(err, null);
-           return;
-         }
--        const out = response;
--        out && (out.base = `${url}/`);
--        if (out.hasPreloadScript) {
--          const js = `${url}/index.${version ? `${version}.` : ''}${out.encrypted ? 'jsc' : `js`}`;
--          downloadScript(js, options, err => {
--            if (err) {
--              onComplete(err, null);
--              return;
--            }
-+        if (bd) bd.report('BUNDLE_DL_CONFIG_OK', { bundle: bundleName, version: version || '', url: config, ms: Date.now() - t0, hasPreloadScript: !!(response && response.hasPreloadScript) });
-+        try {
-+          const out = response;
-+          out && (out.base = url + '/');
-+          if (out.hasPreloadScript) {
-+            const js = url + '/index.' + (version ? version + '.' : '') + (out.encrypted ? 'jsc' : 'js');
-+            if (bd) bd.report('BUNDLE_DL_SCRIPT_START', { bundle: bundleName, url: js });
-+            const s0 = Date.now();
-+            downloadScript(js, options, scriptErr => {
-+              if (scriptErr) {
-+                if (bd) bd.error('BUNDLE_DL_SCRIPT_FAIL', { bundle: bundleName, url: js, ms: Date.now() - s0, error: String(scriptErr && scriptErr.message || scriptErr) });
-+                onComplete(scriptErr, null);
-+                return;
-+              }
-+              if (bd) bd.report('BUNDLE_DL_SCRIPT_OK', { bundle: bundleName, url: js, ms: Date.now() - s0 });
-+              onComplete(null, out);
-+            });
-+          } else {
-             onComplete(null, out);
--          });
--        } else {
--          onComplete(null, out);
-+          }
-+        } catch (e) {
-+          if (bd) bd.error('BUNDLE_DL_EXCEPTION', { bundle: bundleName, error: String(e && e.stack || e) });
-+          onComplete(e, null);
-         }
-       });
-     }
-diff --git a/game-resources/Payload/main.js b/game-resources/Payload/main.js
-index b23ac28..8c17e8f 100644
---- a/game-resources/Payload/main.js
-+++ b/game-resources/Payload/main.js
-@@ -89,7 +89,7 @@ function installEngineProbes(cc) {
-                 try {
-                     const sc = D.getScene && D.getScene();
-                     const bundles = [];
--                    if (am && am.bundles) { for (const k in am.bundles) bundles.push(k); }
-+                    if (am && am.bundles) { try { am.bundles.forEach((b, k) => bundles.push(k)); } catch (e) {} if (!bundles.length && am.bundles._map) { try { Object.keys(am.bundles._map).forEach((k) => bundles.push(k)); } catch (e) {} } }
-                     stage("ASSET_STATE", { bundles: bundles.join(","), scene: (sc && sc.name) || "", poll });
-                 } catch (e) {}
-                 if (poll >= 45) clearInterval(ptimer);
-@@ -122,7 +122,9 @@ function installEngineProbes(cc) {
-     } catch (e) { fail("ENGINE_PROBE", e); }
- }
- 
-+let appStarted = false;
- async function boot() {
-+    const bootT0 = Date.now();
-     stage("BOOT_START");
-     const { Application } = await System.import('./application.4f911.js');
-     const application = new Application();
-@@ -145,7 +147,7 @@ async function boot() {
-             return globalThis.loadManifest().then((overrideSettings) => {
-                 if (!overrideSettings || !overrideSettings.bundleVers) { stage("MANIFEST_DELEGATE_SKIPPED"); return; }
-                 globalThis.builtinVers = Object.assign({}, result.assets.bundleVers);
--                const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])];
-+                const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])].filter(b => b !== "internal");
-                 const bundleVers = Object.assign(result.assets.bundleVers, overrideSettings.bundleVers);
-                 const diff = [];
-                 for (const k of Object.keys(overrideSettings.bundleVers)) {
-@@ -176,7 +178,21 @@ async function boot() {
-     }
- 
-     stage("APPLICATION_START");
-+    const stallDetail = () => {
-+        try {
-+            const am2 = cc.assetManager;
-+            const names = [];
-+            if (am2 && am2.bundles) {
-+                try { am2.bundles.forEach((b, k) => names.push(k)); } catch (e) {}
-+                if (!names.length && am2.bundles._map) { try { Object.keys(am2.bundles._map).forEach((k) => names.push(k)); } catch (e) {} }
-+            }
-+            const sc = cc.director && cc.director.getScene && cc.director.getScene();
-+            return { elapsedMs: Date.now() - bootT0, stage: (BD && BD.state && BD.state.stage) || "", bundles: names.join(","), scene: (sc && sc.name) || "" };
-+        } catch (e) { return { error: String(e) }; }
-+    };
-+    [15000, 30000, 45000].forEach((ms) => setTimeout(() => { if (!appStarted) stage("BOOT_STALL", Object.assign({ afterMs: ms }, stallDetail())); }, ms));
-     await application.start();
-+    appStarted = true;
-     stage("APPLICATION_STARTED");
- }
- 
-diff --git a/server/index.js b/server/index.js
-index 70762f8..b48fe7a 100644
---- a/server/index.js
-+++ b/server/index.js
-@@ -48,6 +48,11 @@ function log(...a) { console.log(ts(), ...a); }
- const roleSeqMap = new Map();
- 
- const httpServer = http.createServer(createHttpHandler());
-+// B02: startup downloads have 5-10s idle gaps; keep sockets alive across them
-+httpServer.keepAliveTimeout = 65000;
-+httpServer.headersTimeout = 70000;
-+httpServer.requestTimeout = 0;
-+httpServer.timeout = 0;
- 
- // ---------------- WebSocket 游戏服 ----------------
- const ws = attachWebSocket(httpServer, {

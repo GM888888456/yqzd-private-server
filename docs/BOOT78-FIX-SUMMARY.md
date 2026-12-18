@@ -54,7 +54,7 @@ BOOT_DIAG_READY → BOOT_START → SYSTEM_INIT → CC_IMPORT → APPLICATION_INI
 ## B02（当前交付，取代 B01 rev3）
 
 - 产物：/root/yqzd-b02-release/yqzd_pvt_v0.1.78_b02.ipa（38,897,069 B，CFBundleVersion=2）
-- SHA-256：10ee5ff7a1d77ee83aef9996c57bafdd068138aa8bce4d72f11f5dd89eab0c88
+- SHA-256：5b995f0f083d8330e276258e58598608ef7fa74c54ae525c3058fff42df4957b
 - Release：pvt-v0.1.78-b02（GitHub AbandonedLand）
 - 详细改动与判读：docs/BOOT78-B02-NOTES.md
 - 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
