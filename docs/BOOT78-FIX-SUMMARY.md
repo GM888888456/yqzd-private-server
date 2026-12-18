@@ -3,7 +3,7 @@
 基线：0.1.77（b81_fix 客户端线 · import-map.18174 / application.4f911 / settings.674c3）
 目标：0.1.78 · 新工程计数 B01（CFBundleVersion=1）
 产物：/root/yqzd-b01-release/yqzd_pvt_v0.1.78_b01.ipa（38,895,050 B，未签名）
-SHA-256：53ede7317da69d525c3d8d74d805f091701d1df4276e1ae58bdd9d4b75421ce1
+SHA-256：9901e75dfc887db8404951040c99df0cc9756a0eed235d0cbaf7a0628909c704
 发布：GitHub Release pvt-v0.1.78-b01（AbandonedLand 仓库）；全能签源已切 B01 条目。
 
 ## 一、修改文件清单

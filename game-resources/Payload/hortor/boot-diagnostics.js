@@ -87,10 +87,12 @@
             return { bundle: bundle, kind: kind };
         } catch (e) { return { bundle: "", kind: "other" }; }
     }
-    try {
+    function installNetProbe() {
+        if (globalThis.__pvtNetProbeInstalled) return;
+        globalThis.__pvtNetProbeInstalled = true;
         var of = typeof fetch === "function" ? fetch : null;
-        if (of && typeof window !== "undefined") {
-            window.fetch = function (input, init) {
+        if (of && typeof window !== "undefined" && !of.__pvtWrapped) {
+            var fw = function (input, init) {
                 var url = typeof input === "string" ? input : (input && input.url) || "";
                 var c = classify(url);
                 var t0 = Date.now();
@@ -111,9 +113,11 @@
                     throw err;
                 });
             };
+            fw.__pvtWrapped = true;
+            window.fetch = fw;
         }
         var XP = typeof XMLHttpRequest !== "undefined" && XMLHttpRequest.prototype;
-        if (XP && XP.open && XP.send) {
+        if (XP && XP.open && XP.send && !XP.__pvtWrapped) {
             var oo = XP.open, os = XP.send;
             XP.open = function (m, u) {
                 try { this.__pvtUrl = u; this.__pvtT0 = Date.now(); } catch (e) {}
@@ -142,10 +146,28 @@
                 } catch (e) {}
                 return os.apply(this, arguments);
             };
+            XP.__pvtWrapped = true;
         }
-    } catch (e) {
-        try { console.log("[BOOT] net probe install fail:", e); } catch (_) {}
     }
+    installNetProbe();
+
+
+    // 全局 JS 错误捕获：悬挂的 Promise 链常以未处理拒绝形式出现
+    try {
+        if (typeof window !== "undefined") {
+            window.addEventListener("error", function (ev) {
+                try { report("WINDOW_ERROR", (ev && ev.message) + " @" + (ev && ev.filename) + ":" + (ev && ev.lineno)); } catch (e) {}
+            });
+            window.addEventListener("unhandledrejection", function (ev) {
+                try {
+                    var r = ev && ev.reason;
+                    report("UNHANDLED_REJECTION", (r && (r.stack || r.message)) || String(r));
+                } catch (e) {}
+            });
+        }
+    } catch (e) {}
 
     report("BOOT_DIAG_READY", { version: state.version, build: state.build });
+    // 引擎（jsb-adapter）加载完成后 XHR 类才挂载；供 main.js 在 cc 导入后补装探针
+    globalThis.__pvtInstallNetProbe = installNetProbe;
 })();

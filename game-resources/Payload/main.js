@@ -70,6 +70,10 @@ function installEngineProbes(cc) {
                 return ret;
             };
         }
+        if (typeof globalThis.__pvtInstallNetProbe === "function") {
+            globalThis.__pvtInstallNetProbe();
+            stage("NET_PROBE_REINSTALLED");
+        }
         const D = cc.director;
         if (D) {
             if (D.EVENT_BEFORE_SCENE_LAUNCH) D.on(D.EVENT_BEFORE_SCENE_LAUNCH, (s) => stage("SCENE_LOAD_START", { scene: s && s.name }));
@@ -79,6 +83,17 @@ function installEngineProbes(cc) {
                 stage("SCENE_LOAD_REQUEST", { scene: name });
                 return oldLoad(name, onLaunched);
             };
+            let poll = 0;
+            const ptimer = setInterval(() => {
+                poll++;
+                try {
+                    const sc = D.getScene && D.getScene();
+                    const bundles = [];
+                    if (am && am.bundles) { for (const k in am.bundles) bundles.push(k); }
+                    stage("ASSET_STATE", { bundles: bundles.join(","), scene: (sc && sc.name) || "", poll });
+                } catch (e) {}
+                if (poll >= 45) clearInterval(ptimer);
+            }, 2000);
         }
         // 登录界面可见性探针：轮询场景树中的登录 UI 节点
         let tries = 0;
