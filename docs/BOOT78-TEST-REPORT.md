@@ -68,3 +68,12 @@
 - 详细改动与判读：docs/BOOT78-B02-NOTES.md
 - 相对 B01 新增：jsb-adapter 下载链诊断与加固（缓存存在性校验、require 失败清缓存重试、同 URL 回调合并、缓存版本 1.4）、BOOT_STALL 15/30/45s 看门狗、detail JSON 序列化、服务端 keepAliveTimeout 65s/headersTimeout 70s。
 - 已在 live :8443 重启验证（health/manifest78/bootlog 均 200）。
+
+---
+
+## B03（当前交付，官方客户端方案，取代 B02）
+
+- 客户端：B03 = 官方 v1.0.16 原版 JS（main/load-manifest/sdk/adapter/settings/env 仅改地址）+ b81 原生 URL/可达性补丁；移除全部 watchdogs/bootlog/定制启动链。
+- 服务端：对齐官方 CDN 新增 gzip 下发（resources config 387KB→123KB、game 9.9MB→2.4MB、manifest→0.8KB）；恢复官方远端 main/game 脚本；删除多余远端 o4e-core.mjs。
+- 产物：/root/yqzd-b03-release/yqzd_pvt_v0.1.78_b03.ipa（38,890,071 B）；SHA-256 40550faae0821ca39ff80b6a7fb80c5162d8ecb476b855cc2de26c22d652a530
+- Release：pvt-v0.1.78-b03；详细见 docs/BOOT78-B03-OFFICIAL-CLIENT.md。

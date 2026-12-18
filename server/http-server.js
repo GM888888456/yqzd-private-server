@@ -27,6 +27,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const bon = require("./bon");
 const cipher = require("./cipher");
 const { accountManager, createSession, getRoleById, persistRole, deleteSessionByToken, deleteSessionsByUsername } = require("./state");
@@ -49,7 +50,7 @@ const MIME = {
   ".json": "application/json", ".js": "application/javascript", ".png": "image/png",
   ".jpg": "image/jpeg", ".webp": "image/webp", ".mp3": "audio/mpeg", ".mp4": "video/mp4",
   ".bin": "application/octet-stream", ".astc": "application/octet-stream", ".txt": "text/plain",
-  ".atlas": "text/plain", ".plist": "text/plain",
+  ".atlas": "text/plain", ".plist": "text/plain", ".mjs": "application/javascript", ".jsc": "application/javascript",
 };
 
 function log(...a) { console.log(new Date().toISOString(), "[http]", ...a); }
@@ -88,6 +89,42 @@ function sendJson(res, code, obj, extraHeaders) {
   res.writeHead(code, { "Content-Type": "application/json", "Content-Length": b.length, "Access-Control-Allow-Origin": "*", ...(extraHeaders || {}) });
   res.end(b);
 }
+// ---- gzip 下发（对齐官方 CDN：content-encoding: gzip + vary: Accept-Encoding）----
+const GZIP_EXT = new Set([".json", ".js", ".mjs", ".jsc", ".plist", ".txt", ".xml", ".atlas", ".skel", ".csv", ".fnt", ".ccon"]);
+const gzipCache = new Map();
+function wantsGzip(req) {
+  const ae = String((req && req.headers && req.headers["accept-encoding"]) || "").toLowerCase();
+  return ae.indexOf("gzip") !== -1;
+}
+function gzipBuffer(key, buf) {
+  if (!buf || buf.length < 512) return null;
+  const hit = gzipCache.get(key);
+  if (hit) return hit;
+  try {
+    const gz = zlib.gzipSync(buf, { level: 6 });
+    if (gzipCache.size > 24) gzipCache.clear();
+    gzipCache.set(key, gz);
+    return gz;
+  } catch (e) {
+    return null;
+  }
+}
+function sendResourceBuffer(req, res, data, opts) {
+  const headers = { "Content-Type": opts.contentType, "Cache-Control": opts.cacheControl || "public, max-age=3600", "X-Proxy-Source": opts.source };
+  if (opts.ext && GZIP_EXT.has(opts.ext) && wantsGzip(req)) {
+    const gz = gzipBuffer(opts.cacheKey || (opts.source + ":" + opts.ext + ":" + data.length), data);
+    if (gz) {
+      headers["Content-Encoding"] = "gzip";
+      headers["Vary"] = "Accept-Encoding";
+      data = gz;
+    }
+  }
+  headers["Content-Length"] = data.length;
+  res.writeHead(opts.status || 200, headers);
+  if (req.method === "HEAD") return res.end();
+  return res.end(data);
+}
+
 
 // 认证：平台/账号 token -> 私服账号 -> 会话 roleToken
 function handleAuthUser(params) {
@@ -190,18 +227,20 @@ async function handleHttpRequest(req, res) {
   let proxySource = "";
   let responseBytes = "";
   let responseType = "";
+  let responseEncoding = "";
   const origWriteHead = res.writeHead.bind(res);
   res.writeHead = function (statusCode, headers, ...rest) {
     if (headers && typeof headers === "object") {
       if (headers["X-Proxy-Source"]) proxySource = String(headers["X-Proxy-Source"]);
       if (headers["Content-Length"] !== undefined) responseBytes = String(headers["Content-Length"]);
       if (headers["Content-Type"]) responseType = String(headers["Content-Type"]);
+      if (headers["Content-Encoding"]) responseEncoding = String(headers["Content-Encoding"]);
     }
     return origWriteHead(statusCode, headers, ...rest);
   };
   res.on("finish", () => {
     try {
-      log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}${responseBytes ? " bytes=" + responseBytes : ""}${responseType ? " type=" + responseType : ""}`);
+      log(`[access] ${req.method} ${req.url} -> ${res.statusCode}${proxySource ? " src=" + proxySource : ""}${responseBytes ? " bytes=" + responseBytes : ""}${responseType ? " type=" + responseType : ""}${responseEncoding ? " enc=" + responseEncoding : ""}${p.indexOf("/ios/") === 0 ? " ae=" + String(req.headers["accept-encoding"] || "").slice(0, 40) : ""}`);
     } catch (_) {}
   });
 
@@ -425,8 +464,14 @@ async function handleHttpRequest(req, res) {
       delete bundleVersion.internal;
       manifest = { ...manifest, bundleVers, bundleVersion };
     }
-    const body = Buffer.from(JSON.stringify(manifest));
-    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": body.length, "Cache-Control": "no-cache" });
+    let body = Buffer.from(JSON.stringify(manifest));
+    const mh = { "Content-Type": "application/json", "Cache-Control": "no-cache" };
+    if (wantsGzip(req)) {
+      const gz = gzipBuffer("manifest:" + p + ":" + body.length, body);
+      if (gz) { body = gz; mh["Content-Encoding"] = "gzip"; mh["Vary"] = "Accept-Encoding"; }
+    }
+    mh["Content-Length"] = body.length;
+    res.writeHead(200, mh);
     return res.end(req.method === "HEAD" ? undefined : body);
   }
 
@@ -549,10 +594,9 @@ async function serveResource(req, res, p) {
   }
   if (fs.existsSync(localPath) && fs.statSync(localPath).isFile()) {
     const ext = path.extname(localPath).toLowerCase();
+    const st = fs.statSync(localPath);
     const data = fs.readFileSync(localPath);
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": data.length, "Cache-Control": "public, max-age=3600", "X-Proxy-Source": "local" });
-    if (req.method === "HEAD") return res.end();
-    return res.end(data);
+    return sendResourceBuffer(req, res, data, { contentType: MIME[ext] || "application/octet-stream", source: "local", ext, cacheKey: "local:" + localPath + ":" + st.size + ":" + st.mtimeMs });
   }
   // 本地未命中 -> 回源官方 CDN（用原始路径 p，保持客户端只连私服）
   try {
@@ -564,9 +608,7 @@ async function serveResource(req, res, p) {
     } finally { clearTimeout(timer); }
     const buf = Buffer.from(await upstream.arrayBuffer());
     const ext = path.extname(p).toLowerCase();
-    res.writeHead(upstream.status, { "Content-Type": MIME[ext] || upstream.headers.get("content-type") || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": "public, max-age=3600", "X-Proxy-Source": "cdn" });
-    if (req.method === "HEAD") return res.end();
-    return res.end(buf);
+    return sendResourceBuffer(req, res, buf, { status: upstream.status, contentType: MIME[ext] || upstream.headers.get("content-type") || "application/octet-stream", source: "cdn", ext, cacheKey: "cdn:" + p + ":" + buf.length });
   } catch (e) {
     log(`[cdn-origin-fail] ${p} 回源失败: ${String(e).slice(0, 160)}`);
     return sendJson(res, 404, { error: "resource not found locally and CDN unreachable", path: p, detail: String(e).slice(0, 120) });
