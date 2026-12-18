@@ -48,6 +48,11 @@ function log(...a) { console.log(ts(), ...a); }
 const roleSeqMap = new Map();
 
 const httpServer = http.createServer(createHttpHandler());
+// B02: startup downloads have 5-10s idle gaps; keep sockets alive across them
+httpServer.keepAliveTimeout = 65000;
+httpServer.headersTimeout = 70000;
+httpServer.requestTimeout = 0;
+httpServer.timeout = 0;
 
 // ---------------- WebSocket 游戏服 ----------------
 const ws = attachWebSocket(httpServer, {

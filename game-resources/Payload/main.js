@@ -89,7 +89,7 @@ function installEngineProbes(cc) {
                 try {
                     const sc = D.getScene && D.getScene();
                     const bundles = [];
-                    if (am && am.bundles) { for (const k in am.bundles) bundles.push(k); }
+                    if (am && am.bundles) { try { am.bundles.forEach((b, k) => bundles.push(k)); } catch (e) {} if (!bundles.length && am.bundles._map) { try { Object.keys(am.bundles._map).forEach((k) => bundles.push(k)); } catch (e) {} } }
                     stage("ASSET_STATE", { bundles: bundles.join(","), scene: (sc && sc.name) || "", poll });
                 } catch (e) {}
                 if (poll >= 45) clearInterval(ptimer);
@@ -122,7 +122,9 @@ function installEngineProbes(cc) {
     } catch (e) { fail("ENGINE_PROBE", e); }
 }
 
+let appStarted = false;
 async function boot() {
+    const bootT0 = Date.now();
     stage("BOOT_START");
     const { Application } = await System.import('./application.4f911.js');
     const application = new Application();
@@ -145,7 +147,7 @@ async function boot() {
             return globalThis.loadManifest().then((overrideSettings) => {
                 if (!overrideSettings || !overrideSettings.bundleVers) { stage("MANIFEST_DELEGATE_SKIPPED"); return; }
                 globalThis.builtinVers = Object.assign({}, result.assets.bundleVers);
-                const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])];
+                const remoteBundles = [...new Set([...result.assets.remoteBundles, ...Object.keys(overrideSettings.bundleVers)])].filter(b => b !== "internal");
                 const bundleVers = Object.assign(result.assets.bundleVers, overrideSettings.bundleVers);
                 const diff = [];
                 for (const k of Object.keys(overrideSettings.bundleVers)) {
@@ -176,7 +178,21 @@ async function boot() {
     }
 
     stage("APPLICATION_START");
+    const stallDetail = () => {
+        try {
+            const am2 = cc.assetManager;
+            const names = [];
+            if (am2 && am2.bundles) {
+                try { am2.bundles.forEach((b, k) => names.push(k)); } catch (e) {}
+                if (!names.length && am2.bundles._map) { try { Object.keys(am2.bundles._map).forEach((k) => names.push(k)); } catch (e) {} }
+            }
+            const sc = cc.director && cc.director.getScene && cc.director.getScene();
+            return { elapsedMs: Date.now() - bootT0, stage: (BD && BD.state && BD.state.stage) || "", bundles: names.join(","), scene: (sc && sc.name) || "" };
+        } catch (e) { return { error: String(e) }; }
+    };
+    [15000, 30000, 45000].forEach((ms) => setTimeout(() => { if (!appStarted) stage("BOOT_STALL", Object.assign({ afterMs: ms }, stallDetail())); }, ms));
     await application.start();
+    appStarted = true;
     stage("APPLICATION_STARTED");
 }
 

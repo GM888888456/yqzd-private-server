@@ -145,7 +145,7 @@
       deleteInterval: 500,
       writeFileInterval: 2000,
       cachedFiles: null,
-      version: '1.1',
+      version: '1.4',
       getCache(url) {
         this.updateLastTime(url);
         return this.cachedFiles.has(url) ? `${this.cacheDir}/${this.cachedFiles.get(url).url}` : '';
@@ -1280,19 +1280,28 @@
         });
         tempDir = `${fsUtils.getUserDataPath()}/temp`;
         !fs.isDirectoryExist(tempDir) && fs.createDirectory(tempDir);
+        const bd = globalThis.BootDiagnostics;
         jsb_downloader.onSuccess = task => {
-          if (!downloading.has(task.requestURL)) return;
+          if (!downloading.has(task.requestURL)) {
+            if (bd) bd.report('DL_ORPHAN_SUCCESS', { url: task && task.requestURL });
+            return;
+          }
           const {
             onComplete
           } = downloading.remove(task.requestURL);
+          if (bd) bd.report('DL_OK', { url: task.requestURL, path: task.storagePath });
           onComplete && onComplete(null, task.storagePath);
         };
         jsb_downloader.onError = (task, errorCode, errorCodeInternal, errorStr) => {
-          if (!downloading.has(task.requestURL)) return;
+          if (!downloading.has(task.requestURL)) {
+            if (bd) bd.report('DL_ORPHAN_ERROR', { url: task && task.requestURL, err: String(errorStr) });
+            return;
+          }
           const {
             onComplete
           } = downloading.remove(task.requestURL);
-          cc.error(`Download file failed: path: ${task.requestURL} message: ${errorStr}, ${errorCode}`);
+          if (bd) bd.error('DL_FAIL', { url: task.requestURL, code: errorCode, err: String(errorStr) });
+          cc.error("Download file failed: path: " + task.requestURL + " message: " + errorStr + ", " + errorCode);
           onComplete(new Error(errorStr), null);
         };
         jsb_downloader.onProgress = (task, bytesReceived, totalBytesReceived, totalBytesExpected) => {
@@ -1323,13 +1332,27 @@
         }
       },
       downloadFile(remoteUrl, filePath, header, onProgress, onComplete) {
+        const prev = downloading.has(remoteUrl) ? downloading.remove(remoteUrl) : null;
+        if (prev && globalThis.BootDiagnostics) globalThis.BootDiagnostics.report('DL_DUPLICATE', { url: remoteUrl });
         downloading.add(remoteUrl, {
-          onProgress,
-          onComplete
+          onProgress: (a, b) => {
+            try { prev && prev.onProgress && prev.onProgress(a, b); } catch (e) {}
+            try { onProgress && onProgress(a, b); } catch (e) {}
+          },
+          onComplete: (err, path) => {
+            try { prev && prev.onComplete && prev.onComplete(err, path); } catch (e) {}
+            try { onComplete && onComplete(err, path); } catch (e) {}
+          }
         });
         let storagePath = filePath;
-        if (!storagePath) storagePath = `${tempDir}/${performance.now()}${cc.path.extname(remoteUrl)}`;
-        jsb_downloader.createDownloadTask(remoteUrl, storagePath, header);
+        if (!storagePath) storagePath = tempDir + '/' + performance.now() + cc.path.extname(remoteUrl);
+        try {
+          jsb_downloader.createDownloadTask(remoteUrl, storagePath, header);
+        } catch (e) {
+          const rec = downloading.remove(remoteUrl);
+          if (globalThis.BootDiagnostics) globalThis.BootDiagnostics.error('DL_CREATE_TASK', { url: remoteUrl, error: String(e && e.stack || e) });
+          rec && rec.onComplete && rec.onComplete(e, null);
+        }
       },
       saveFile(srcPath, destPath, onComplete) {
         let err = null;
@@ -1731,33 +1754,73 @@
         onComplete = options;
         options = null;
       }
+      options = options || {};
+      const bd = globalThis.BootDiagnostics;
       if (loadedScripts[url]) {
+        if (bd) bd.report('ASSET_SCRIPT_ALREADY_LOADED', { url });
         onComplete && onComplete();
         return;
       }
-      download(url, (src, options, onComplete) => {
-        if (window.oh && window.scriptEngineType === 'napi') {
-          // TODO(qgh):OpenHarmony does not currently support dynamic require expressions
-          window.oh.loadModule(src);
-        } else if (__EDITOR__) {
-          // in editor mode,require is from electron,__require is from engine
-          globalThis.__require(src);
-        } else {
-          globalThis.require(src);
+      if (bd) bd.report('ASSET_SCRIPT_START', { url });
+      const tryRequire = (src, opts, cb) => {
+        try {
+          if (window.oh && window.scriptEngineType === 'napi') {
+            window.oh.loadModule(src);
+          } else if (__EDITOR__) {
+            globalThis.__require(src);
+          } else {
+            globalThis.require(src);
+          }
+          loadedScripts[url] = true;
+          if (bd) bd.report('ASSET_SCRIPT_OK', { url, src });
+          cb(null);
+        } catch (e) {
+          if (bd) bd.error('ASSET_SCRIPT_REQUIRE', { url, src, error: String(e && e.stack || e) });
+          try { cacheManager.removeCache(url); } catch (e2) {}
+          if (!opts.__pvtScriptRetry) {
+            const retryOptions = Object.assign({}, opts, { reload: true, __pvtScriptRetry: true });
+            if (bd) bd.report('ASSET_SCRIPT_RETRY', { url });
+            download(url, (src2, opts2, cb2) => tryRequire(src2, opts2, cb2), retryOptions, retryOptions.onFileProgress, cb);
+          } else {
+            cb(e);
+          }
         }
-        loadedScripts[url] = true;
-        onComplete && onComplete(null);
-      }, options, options.onFileProgress, onComplete);
+      };
+      download(url, (src, opts, cb) => tryRequire(src, opts, cb), options, options.onFileProgress, onComplete);
     }
     function download(url, func, options, onFileProgress, onComplete) {
+      options = options || {};
+      const bd = globalThis.BootDiagnostics;
       const result = transformUrl(url, options);
+      if (result.inCache) {
+        let exists = true;
+        try {
+          exists = !!(jsb && jsb.fileUtils && jsb.fileUtils.isFileExist && jsb.fileUtils.isFileExist(result.url));
+        } catch (e) { exists = true; }
+        if (!exists) {
+          if (bd) bd.report('ASSET_CACHE_MISSING', { url, cache: result.url });
+          try { cacheManager.removeCache(url); } catch (e) {}
+          result.inCache = false;
+          result.url = url;
+        }
+      }
+      if (bd) bd.report('ASSET_DL_MODE', { url, mode: result.inLocal ? 'local' : (result.inCache ? 'cache' : 'network') });
+      const invoke = (src, opts, cb) => {
+        try {
+          func(src, opts, cb);
+        } catch (e) {
+          if (bd) bd.error('ASSET_FUNC_THROW', { url, src, error: String(e && e.stack || e) });
+          cb(e);
+        }
+      };
       if (result.inLocal) {
-        func(result.url, options, onComplete);
+        invoke(result.url, options, onComplete);
       } else if (result.inCache) {
         cacheManager.updateLastTime(url);
-        func(result.url, options, (err, data) => {
+        invoke(result.url, options, (err, data) => {
           if (err) {
             cacheManager.removeCache(url);
+            if (bd) bd.report('ASSET_CACHE_FAILED', { url, error: String(err && err.message || err) });
           }
           onComplete(err, data);
         });
@@ -1768,12 +1831,15 @@
         if (failureRecord) {
           storagePath = failureRecord.storagePath;
         } else if (options.__cacheBundleRoot__) {
-          storagePath = `${options.__cacheBundleRoot__}/${time}${suffix++}${cc.path.extname(url)}`;
+          storagePath = options.__cacheBundleRoot__ + '/' + time + (suffix++) + cc.path.extname(url);
         } else {
-          storagePath = `${time}${suffix++}${cc.path.extname(url)}`;
+          storagePath = '' + time + (suffix++) + cc.path.extname(url);
         }
-        downloadFile(url, `${cacheManager.cacheDir}/${storagePath}`, options.header, onFileProgress, (err, path) => {
+        if (bd) bd.report('ASSET_DL_START', { url, storagePath });
+        const t0 = Date.now();
+        downloadFile(url, cacheManager.cacheDir + '/' + storagePath, options.header, onFileProgress, (err, path) => {
           if (err) {
+            if (bd) bd.error('ASSET_DL_FAIL', { url, ms: Date.now() - t0, error: String(err && err.message || err) });
             if (failureRecord) {
               failureRecord.retryCount++;
               if (failureRecord.retryCount >= maxRetryCountFromBreakpoint) {
@@ -1789,7 +1855,8 @@
             return;
           }
           delete failureMap[url];
-          func(path, options, (err, data) => {
+          if (bd) bd.report('ASSET_DL_OK', { url, ms: Date.now() - t0 });
+          invoke(path, options, (err, data) => {
             if (!err) {
               cacheManager.cacheFile(url, storagePath, options.__cacheBundleRoot__);
             }
@@ -1862,6 +1929,7 @@
       download(url, parseJson, options, options.onFileProgress, onComplete);
     }
     function downloadBundle(nameOrUrl, options, onComplete) {
+      const bd = globalThis.BootDiagnostics;
       const bundleName = cc.path.basename(nameOrUrl);
       const version = options.version || downloader.bundleVers[bundleName];
       let url;
@@ -1869,31 +1937,44 @@
         url = nameOrUrl;
         cacheManager.makeBundleFolder(bundleName);
       } else if (downloader.remoteBundles.indexOf(bundleName) !== -1) {
-        url = `${downloader.remoteServerAddress}remote/${bundleName}`;
+        url = downloader.remoteServerAddress + 'remote/' + bundleName;
         cacheManager.makeBundleFolder(bundleName);
       } else {
-        url = `assets/${bundleName}`;
+        url = 'assets/' + bundleName;
       }
-      const config = `${url}/cc.config.${version ? `${version}.` : ''}json`;
+      const config = url + '/cc.config.' + (version ? version + '.' : '') + 'json';
       options.__cacheBundleRoot__ = bundleName;
+      if (bd) bd.report('BUNDLE_DL_CONFIG_START', { bundle: bundleName, version: version || '', url: config });
+      const t0 = Date.now();
       downloadJson(config, options, (err, response) => {
         if (err) {
+          if (bd) bd.error('BUNDLE_DL_CONFIG_FAIL', { bundle: bundleName, url: config, ms: Date.now() - t0, error: String(err && err.message || err) });
           onComplete(err, null);
           return;
         }
-        const out = response;
-        out && (out.base = `${url}/`);
-        if (out.hasPreloadScript) {
-          const js = `${url}/index.${version ? `${version}.` : ''}${out.encrypted ? 'jsc' : `js`}`;
-          downloadScript(js, options, err => {
-            if (err) {
-              onComplete(err, null);
-              return;
-            }
+        if (bd) bd.report('BUNDLE_DL_CONFIG_OK', { bundle: bundleName, version: version || '', url: config, ms: Date.now() - t0, hasPreloadScript: !!(response && response.hasPreloadScript) });
+        try {
+          const out = response;
+          out && (out.base = url + '/');
+          if (out.hasPreloadScript) {
+            const js = url + '/index.' + (version ? version + '.' : '') + (out.encrypted ? 'jsc' : 'js');
+            if (bd) bd.report('BUNDLE_DL_SCRIPT_START', { bundle: bundleName, url: js });
+            const s0 = Date.now();
+            downloadScript(js, options, scriptErr => {
+              if (scriptErr) {
+                if (bd) bd.error('BUNDLE_DL_SCRIPT_FAIL', { bundle: bundleName, url: js, ms: Date.now() - s0, error: String(scriptErr && scriptErr.message || scriptErr) });
+                onComplete(scriptErr, null);
+                return;
+              }
+              if (bd) bd.report('BUNDLE_DL_SCRIPT_OK', { bundle: bundleName, url: js, ms: Date.now() - s0 });
+              onComplete(null, out);
+            });
+          } else {
             onComplete(null, out);
-          });
-        } else {
-          onComplete(null, out);
+          }
+        } catch (e) {
+          if (bd) bd.error('BUNDLE_DL_EXCEPTION', { bundle: bundleName, error: String(e && e.stack || e) });
+          onComplete(e, null);
         }
       });
     }

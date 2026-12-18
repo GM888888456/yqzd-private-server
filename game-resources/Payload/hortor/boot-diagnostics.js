@@ -10,7 +10,7 @@
     var startedAt = Date.now();
     var state = {
         version: (typeof env !== "undefined" && env.APP_VERSION) || "0.1.78",
-        build: (typeof env !== "undefined" && env.PVT_BUILD) || "B01",
+        build: (typeof env !== "undefined" && env.PVT_BUILD) || "B02",
         stage: "BOOT_START",
         errors: [],
         history: []
@@ -28,13 +28,18 @@
     }
     var deviceId = deviceId();
     var sid = "s" + startedAt.toString(36);
+    function serializeDetail(detail) {
+        if (detail == null) return "";
+        if (typeof detail === "string") return detail.slice(0, 900);
+        try { return JSON.stringify(detail).slice(0, 900); } catch (e) { return String(detail).slice(0, 900); }
+    }
     function beacon(stage, detail) {
         try {
             if (typeof fetch !== "function") return;
             var server = (typeof env !== "undefined" && env.APP_SERVER) ? env.APP_SERVER : "";
             if (!server) return;
             var url = server + "/bootlog?ev=stage&name=" + encodeURIComponent(stage) +
-                "&detail=" + encodeURIComponent(String(detail).slice(0, 600)) +
+                "&detail=" + encodeURIComponent(serializeDetail(detail).slice(0, 600)) +
                 "&t=" + Date.now() +
                 "&id=" + encodeURIComponent(deviceId) +
                 "&v=" + encodeURIComponent(state.version) +
@@ -45,7 +50,7 @@
     function report(stage, detail) {
         var event = {
             stage: stage,
-            detail: String(detail == null ? "" : detail),
+            detail: serializeDetail(detail),
             elapsed: Date.now() - startedAt,
             timestamp: Date.now(),
             sid: sid

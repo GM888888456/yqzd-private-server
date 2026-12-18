@@ -37,7 +37,7 @@
     env.APP_STAGE = 'production';
     env.APP_MODE = 'release';
     env.APP_VERSION = '0.1.78';
-    env.PVT_BUILD = 'B01';
+    env.PVT_BUILD = 'B02';
     env.APP_HOT_UPDATE_VERSION = '0.0.1';
     env.APP_DEBUG = false;
     env.APP_CDN = 'http://103.149.93.127:8443/ios';
