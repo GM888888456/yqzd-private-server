@@ -44,13 +44,30 @@ function installEngineProbes(cc) {
         const am = cc.assetManager;
         if (am && typeof am.loadBundle === "function") {
             const ol = am.loadBundle.bind(am);
-            am.loadBundle = function (name) {
-                stage("BUNDLE_INIT_START", { bundle: name });
+            am.loadBundle = function () {
+                const arg0 = arguments[0];
+                const name = (arg0 && typeof arg0 === "object" && arg0.bundle) || arg0;
+                const label = String(name == null ? "?" : name);
+                stage("BUNDLE_INIT_START", { bundle: label });
                 const t0 = Date.now();
-                return ol.apply(null, arguments).then(
-                    (b) => { stage("BUNDLE_INIT_SUCCESS", { bundle: name, ms: Date.now() - t0 }); return b; },
-                    (err) => { stage("BUNDLE_INIT_FAILED", { bundle: name, ms: Date.now() - t0, error: String(err && err.message || err) }); throw err; }
-                );
+                let reported = false;
+                const ok = () => { if (!reported) { reported = true; stage("BUNDLE_INIT_SUCCESS", { bundle: label, ms: Date.now() - t0 }); } };
+                const ko = (err) => { if (!reported) { reported = true; stage("BUNDLE_INIT_FAILED", { bundle: label, ms: Date.now() - t0, error: String(err && err.message || err) }); } };
+                const args = Array.prototype.slice.call(arguments);
+                let cbIdx = -1;
+                for (let i = 0; i < args.length; i++) { if (typeof args[i] === "function") { cbIdx = i; } }
+                if (cbIdx >= 0) {
+                    const origCb = args[cbIdx];
+                    args[cbIdx] = function (err) { if (err) { ko(err); } else { ok(); } return origCb.apply(null, arguments); };
+                }
+                const ret = ol.apply(null, args);
+                if (ret && typeof ret.then === "function") {
+                    return ret.then(
+                        (b) => { ok(); return b; },
+                        (err) => { ko(err); throw err; }
+                    );
+                }
+                return ret;
             };
         }
         const D = cc.director;
