@@ -1,55 +1,70 @@
 "use strict";
 /**
- *
- * @returns
+ * 0.1.78 Manifest 加载：单请求超时 8s / JSON 解析 5s / 每 CDN 2 次 / 全 CDN 失败降级内置 settings。
+ * 404 等非 2xx 一律抛错；校验 bundleVers 与版本字段；版本不匹配视为无效清单。
  */
-function loadManifest() {
-    try {
-        if (!env.APP_MANIFEST_URL)
-            return Promise.resolve(null);
-        var cdns_1 = Array.from(new Set(env.APP_CDNS ? [env.APP_CDN].concat(env.APP_CDNS) : [env.APP_CDN]));
-        var loadManifest_1 = function (cdnIndex, tryCount) {
-            var cdn = cdns_1[cdnIndex];
-            var manifestUrl = "".concat(cdn, "/").concat(env.APP_MANIFEST_URL, "/").concat(env.APP_VERSION, ".json?random=").concat(Math.random());
-            console.info("Load manifest:", manifestUrl);
-            return fetch(manifestUrl)
-                .then(function (v) { if (!v.ok) throw new Error("manifest http " + v.status); return v.json(); })
-                .then(function (v) {
-                var manifest = v || {};
-                // build6 用户补丁：错误 JSON（{error:...}）/非预期结构 -> 视为无 Manifest（null）。
-                // 不做 env 覆盖、不交给 main.js delegate，避免 Object.keys(undefined) TypeError。
-                if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)
-                    || "error" in manifest
-                    || !manifest.bundleVers || typeof manifest.bundleVers !== "object") {
-                    console.warn("Load manifest: invalid structure, use bundled settings");
-                    return null;
-                }
-                for (var k in env) {
-                    if (k in manifest) {
-                        env[k] = manifest[k];
-                    }
-                }
-                console.info("Load manifest complete:", manifest);
-                return manifest;
+(function () {
+    function bd() { return globalThis.BootDiagnostics; }
+    function withTimeout(promise, ms, name) {
+        return Promise.race([
+            promise,
+            new Promise(function (_, reject) {
+                setTimeout(function () { reject(new Error(name + " timeout")); }, ms);
             })
-                .catch(function (e) {
-                if (--tryCount >= 0) {
-                    return loadManifest_1(cdnIndex, tryCount);
+        ]);
+    }
+    function requestManifest(url) {
+        var b = bd();
+        if (b) b.report("MANIFEST_REQUEST", { url: url });
+        return withTimeout(fetch(url), 8000, "manifest").then(function (response) {
+            if (!response || !response.ok) {
+                throw new Error("Manifest HTTP " + (response ? response.status : "null"));
+            }
+            return withTimeout(Promise.resolve(response.json()), 5000, "manifest-json").then(function (data) {
+                if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid manifest");
+                if ("error" in data) throw new Error("Manifest error payload: " + JSON.stringify(data.error));
+                if (!data.bundleVers || typeof data.bundleVers !== "object") throw new Error("Manifest missing bundleVers");
+                var mv = data.version || data.appVersion;
+                if (mv && typeof env !== "undefined" && mv !== env.APP_VERSION) {
+                    throw new Error("Manifest version mismatch: " + mv + " != " + env.APP_VERSION);
                 }
-                else if (++cdnIndex < cdns_1.length) {
-                    return loadManifest_1(cdnIndex, 3);
-                }
-                else {
-                    console.error("Load manifest error:", e);
-                    return null;
-                }
+                return data;
             });
-        };
-        return loadManifest_1(0, 3);
+        });
     }
-    catch (error) {
-        console.error("Load manifest error:", error);
-        return Promise.resolve(null);
+    function loadManifest() {
+        var b = bd();
+        try {
+            if (typeof env === "undefined" || !env.APP_MANIFEST_URL) {
+                if (b) b.report("MANIFEST_SKIP_NO_URL");
+                return Promise.resolve(null);
+            }
+            var cdns = Array.from(new Set(env.APP_CDNS ? [env.APP_CDN].concat(env.APP_CDNS) : [env.APP_CDN]));
+            var MAX_TRY_PER_CDN = 2;
+            function attempt(cdnIndex, triesLeft) {
+                var cdn = cdns[cdnIndex];
+                var manifestUrl = "".concat(cdn, "/").concat(env.APP_MANIFEST_URL, "/").concat(env.APP_VERSION, ".json?random=").concat(Math.random());
+                if (b) b.report("MANIFEST_CDN_TRY", { cdn: cdn, url: manifestUrl, triesLeft: triesLeft });
+                return requestManifest(manifestUrl).then(function (manifest) {
+                    for (var k in env) {
+                        if (k in manifest) { env[k] = manifest[k]; }
+                    }
+                    if (b) b.report("MANIFEST_OK", { cdn: cdn, bundleVersCount: Object.keys(manifest.bundleVers || {}).length });
+                    return manifest;
+                }, function (e) {
+                    if (b) b.error("MANIFEST_ATTEMPT", e);
+                    if (triesLeft > 1) return attempt(cdnIndex, triesLeft - 1);
+                    if (cdnIndex + 1 < cdns.length) return attempt(cdnIndex + 1, MAX_TRY_PER_CDN);
+                    if (b) b.report("MANIFEST_ALL_FAILED", { error: String(e && e.message || e) });
+                    if (b) b.report("MANIFEST_DOWNGRADE_BUNDLED");
+                    return null;
+                });
+            }
+            return attempt(0, MAX_TRY_PER_CDN);
+        } catch (error) {
+            if (b) b.error("MANIFEST", error);
+            return Promise.resolve(null);
+        }
     }
-}
-globalThis.loadManifest = loadManifest;
+    globalThis.loadManifest = loadManifest;
+})();

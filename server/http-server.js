@@ -414,7 +414,7 @@ async function handleHttpRequest(req, res) {
   // packaged bundles local: 1.0.7 needs no overrides; 1.0.16 ships internal.
   if (p.startsWith("/manifest/") || p.startsWith("/ios/manifest")) {
     const isLegacy107 = p === "/ios/manifest/ios/0.1.12.json" || p === "/manifest/ios/0.1.12.json";
-    const isV1016 = p === "/ios/manifest/ios/0.1.77.json" || p === "/manifest/ios/0.1.77.json";
+    const isV1016 = p === "/ios/manifest/ios/0.1.77.json" || p === "/manifest/ios/0.1.77.json" || p === "/ios/manifest/ios/0.1.78.json" || p === "/manifest/ios/0.1.78.json";
     let manifest = MANIFEST_RESPONSE;
     if (isLegacy107) {
       manifest = { bundleVers: {} };
@@ -432,8 +432,32 @@ async function handleHttpRequest(req, res) {
 
   // ---- 客户端启动诊断上报（/bootlog）----
   if (p.startsWith("/bootlog")) {
-    const q = u.search || "";
-    log(`[bootlog] ${q}`);
+    const qp = u.searchParams;
+    const name = String(qp.get("name") || qp.get("ev") || "").slice(0, 64);
+    const detail = String(qp.get("detail") || "").slice(0, 600);
+    const dev = String(qp.get("id") || "").slice(0, 64);
+    const ver = String(qp.get("v") || "").slice(0, 32);
+    const sid = String(qp.get("sid") || "").slice(0, 32);
+    const ip = (req.socket && req.socket.remoteAddress) || "?";
+    const nowMs = Date.now();
+    const rlMap = globalThis.__bootlogRl || (globalThis.__bootlogRl = new Map());
+    let rl = rlMap.get(ip);
+    if (!rl || nowMs - rl.w > 60000) { rl = { w: nowMs, n: 0 }; rlMap.set(ip, rl); }
+    rl.n++;
+    if (rl.n > 600) {
+      const rlb = Buffer.from(JSON.stringify({ ok: false, reason: "rate-limited" }));
+      res.writeHead(429, { "Content-Type": "application/json", "Content-Length": rlb.length });
+      return res.end(rlb);
+    }
+    const line = JSON.stringify({ ts: new Date().toISOString(), t: qp.get("t") || "", sid, dev, ver, name, detail });
+    try {
+      const dir = require("path").join(__dirname, "..", "data");
+      require("fs").mkdirSync(dir, { recursive: true });
+      const f = require("path").join(dir, "bootlog-" + new Date().toISOString().slice(0, 10) + ".log");
+      try { const st = require("fs").statSync(f); if (st.size > 5 * 1024 * 1024) require("fs").renameSync(f, f + ".1"); } catch (_) {}
+      require("fs").appendFileSync(f, line + "\n");
+    } catch (_) {}
+    log(`[bootlog] dev=${dev} ver=${ver} sid=${sid} ${name} ${detail.slice(0, 200)}`);
     const b = Buffer.from(JSON.stringify({ ok: true }));
     res.writeHead(200, { "Content-Type": "application/json", "Content-Length": b.length });
     return res.end(b);
