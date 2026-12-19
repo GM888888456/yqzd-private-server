@@ -87,7 +87,11 @@ function handle(cmd, params, ctx) {
       // 原 {subServers:[]} 缺 serverInfo -> parseServerId2Name(r.id) 对 undefined 抛 TypeError
       // -> GameLoginState.enter catch -> finishStateNextFrame 不执行 -> 启动卡 GameLogin（"加载卡 100%"）
       return {
-        serverInfo: { id: 1, name: "遗弃之地", openTime: Date.now() - 86400000, groupId: 1 },
+        // 开服天数 = getDaysBetween(openTime, serverTime) + 1（客户端 getServerOpenDay）。
+        // 目标「第 7 天」：openTime = 今天0点 - 6天。
+        // 选 7 天是因为 UnlockCfg 里鬼仆(9)/鬼仆阵法等需要 openDay:3，第7天自然满足，
+        // 无需改动 24MB 的客户端配置包（避免重编码风险）。
+        serverInfo: { id: 1, name: "遗弃之地", openTime: (function(){ const d = new Date(); d.setHours(0,0,0,0); return d.getTime() - 6 * 86400000; })(), groupId: 1 },
         subServers: [],
       };
     case "game_enterworld":
@@ -232,12 +236,76 @@ function handle(cmd, params, ctx) {
       return { taskData: {} };
     case "game_getreddotdata":
       return { redDotData: {} };
-    case "mail_getallmails":
-      return { start: params.start || 0, mails: [] };
+    case "mail_getallmails": {
+      // 开服赠送邮件：遗弃券 x99 + 全部阴契 x99，只发一次（role._giftMailSent 持久化）。
+      const mails = [];
+      if (role && !role._giftMailSent) {
+        const now = Date.now();
+        const attachments = [];
+        attachments.push({ type: "item", id: "10051", num: 99, ext: "" });
+        for (let i = 400001; i <= 400012; i++) attachments.push({ type: "item", id: String(i), num: 99, ext: "" });
+        for (let i = 410003; i <= 410006; i++) attachments.push({ type: "item", id: String(i), num: 99, ext: "" });
+        mails.push({
+          id: 900001, roleId: role.id, serverId: 1, type: 0, category: 0, fromId: 0,
+          from: "遗弃之地", title: "开服大礼包",
+          content: "感谢来到遗弃之地私服！赠送遗弃券 x99、全部阴契（含限定）各 x99。祝游戏愉快！",
+          createdAt: now, expireAt: now + 30 * 86400000, state: 1,
+          haveAttachments: true, attachments, extType: "", ext: "",
+        });
+        role._giftMailSent = true;
+        log("[mail] gift mail created for user=" + ctx.username + " role=" + role.id + " attachments=" + attachments.length);
+      }
+      return { start: params.start || 0, mails };
+    }
     case "skill_skillequipplanset":
       return {};
     case "rank_gettyperank":
       return { ranks: [] };
+
+    // ---------------- 1.0.16 主界面依赖（B06 补实现） ----------------
+    case "role_gethangupreward": {
+      // 客户端: service(getHangUpReward).resp.items -> Congrats 弹窗
+      const items = [];
+      try {
+        const hangCfg = getConfig().getById("ConstantCfg", 1) || {};
+        const rate = 9849; // 第21章挂机铜钱效率（客户端按章节显示）
+        const hours = Math.min(7, Number(params.hours || 7));
+        const gold = Math.floor(rate * hours);
+        if (gold > 0) { role.addItem(10003, gold); items.push(game.rewardItem(10003, gold)); }
+        items.push(game.rewardItem(201013, 52));
+        items.push(game.rewardItem(201001, 29));
+        role.addItem(201013, 52); role.addItem(201001, 29);
+      } catch (e) { log("[hangup] reward fail: " + (e && e.message)); }
+      return { items };
+    }
+    case "game_getserverlevel":
+      return { level: 1 };
+    case "game_getmergeconfig":
+      return { mergeConfig: {} };
+    case "goodfriend_getgoodfriendinfo":
+      return { goodFriend: {} };
+    case "goodfriend_getapplylist":
+      return { applyList: [] };
+    case "goodfriend_getmembershow":
+      return { showInfos: [] };
+    case "goodfriend_getrecommendedlist":
+      return { recommendedList: [], myApply: [] };
+    case "goodfriend_getreceivedenergyinfo":
+      return { showInfos: [], receivedEnergyIds: [] };
+    case "royalbattle_getstateinfo":
+      return { stateInfo: {} };
+    case "worldboss_getworldbossinfo":
+      return { worldBoss: {} };
+    case "privilegegift_getpendinggiftlist":
+      return { list: [] };
+    case "legion_getlegionrank":
+      return { rankList: [], me: {} };
+    case "rank_gettyperank":
+      return { ranks: [], me: {} };
+    case "mail_getallmails":
+      return { start: params.start || 0, mails: [] };
+    case "mail_getmaillistbypage":
+      return { page: params.page || 0, size: params.size || 20, mails: [] };
 
     // ---------------- 其它常见服务（兜底成功，避免客户端中断） ----------------
     default: {

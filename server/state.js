@@ -21,7 +21,8 @@ const SESSIONS_FILE = path.join(DATA_DIR, "sessions.json");
 const START = {
   gold: parseInt(process.env.YQZD_START_GOLD || "100000000", 10),      // 1e8 铜钱
   diamond: parseInt(process.env.YQZD_START_DIAMOND || "100000000", 10), // 1e8 黄金
-  energy: parseInt(process.env.YQZD_START_ENERGY || "100000000", 10),
+  // 体力上限 = ConstantCfg.strengthMax(60)：新角色从满体力起步，保留正常消耗/恢复的游玩性。
+  energy: parseInt(process.env.YQZD_START_ENERGY || "60", 10),
   level: parseInt(process.env.YQZD_START_LEVEL || "1", 10),
 };
 
