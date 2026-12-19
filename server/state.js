@@ -57,6 +57,8 @@ class RoleState {
     // 关卡进度（对齐客户端 GDStage/GDLevelStage）：clearId=已通关最大章节 stageId，
     // stageWave: Map<stageId,{pass,reward}> 记录每章已通过的最大波次。
     this.stage = { levelStage: { clearId: 0, passId: 0, waveId: 0, lastBattleId: 0, recordId: 0, stageWave: new Map() } };
+    // 鬼仆（对齐客户端 GDPet）：initPet=已选初始鬼仆 cfgId；bag=拥有的鬼仆列表
+    this.pet = { initPet: 0, bag: [], bagId: 0, fightId: 0, formation: { pets: [] } };
     this.hero = { id: 1, level: this.level, fightPower: this.fightPower };
     this.createdAt = Date.now();
   }
@@ -88,6 +90,9 @@ class RoleState {
   toClientRole() {
     const bagObj = {};
     for (const [id, it] of this.bag) bagObj[String(id)] = { i: it.i, t: it.t, n: it.n };
+    const ls = (this.stage && this.stage.levelStage) || {};
+    const petState = this.pet || { initPet: 0, bag: [], bagId: 0, fightId: 0, formation: { pets: [] } };
+    // 完整对齐客户端 GDRole 全部字段（缺失字段会让客户端各处读 undefined 报错）。
     return {
       id: this.id, uId: this.uId, sId: this.sId, uKey: "",
       userInfo: { id: this.uId, name: this.name, headImg: "", level: this.level },
@@ -97,9 +102,86 @@ class RoleState {
       bag: bagObj,
       gold: this.gold, diamond: this.diamond,
       chargeDiamond: 0, freeDiamond: this.diamond, chargeTotal: 0,
+      attrLevel: {}, attrCard: { shopLevel: 0, attrSkill: {}, cardLevel: {}, cardShard: {}, record: {}, times: 0, timesTotal: 0, spTimesTotal: 0, spCards: [] },
       energy: { energyValue: this.energy, dayBuyTimes: [], lastRecoveryTime: 0 },
-      hero: { id: this.hero.id, level: this.hero.level, fightPower: this.hero.fightPower },
-      stage: this._clientStage(),
+      tasks: { mainTaskId: 0, workingTask: {}, finishTasks: [] },
+      achievement: { cProcess: {}, scores: {}, tasks: {} },
+      unlockModuleIds: [],
+      recycle: {},
+      stage: {
+        levelStage: { clearId: ls.clearId || 0, passId: ls.passId || 0, waveId: ls.waveId || 0, lastBattleId: 0, recordId: 0 },
+        challengeStage: { battleCnt: 0, lastBattleId: 0, passId: 0, recRewardId: 0, jumpStep: 0 },
+        fivePrison: { battleCnt: 0, lastBattleId: 0, passId: 0, recRewardId: 0, jumpStep: 0 },
+        activityStage: {}, dayGoldStage: 0, seasonStageMap: {},
+      },
+      skill: {
+        cardSkillLevel: {}, activeSkill: {}, trainSkillLevel: {}, epicSkillLevel: {},
+        equipSkill: {}, equipPlanId: 0, equipSkillPlan: {}, planId: 0, planSkill: {},
+        score: 0, combine: {}, epicAwakening: {}, planName: {},
+      },
+      recruit: { items: {}, score: 0, createTime: 0 },
+      guide: 0,
+      // 充值相关全部归零/关闭（私服无支付通道）
+      shop: { firstCharge: 0, limitTypeCount: [], chargeCard: {}, buySaleGiftTime: {}, blackMarket: {}, totalChargeAmount: {}, totalChargeClaimed: {}, redeemLimit: {}, chargeTotal: 0, chargeRewardState: 0, dayCharge: 0, lastTime: 0, shopRefreshTime: 0 },
+      douShop: { firstCharge: 0, purchaseMap: {}, chargeTotal: 0, dayCharge: 0, lastTime: 0 },
+      simulationPay: { chargeTotal: 0, purchaseMap: {} },
+      activity: {
+        sign: {}, battlePass: {}, worldBoss: {}, activityBoss: {}, process: {}, lottery: {},
+        weekStage: {}, wheel: {}, main: {}, roll: {}, specialPack: {}, weeklyRound: {},
+        round: {}, drop: {}, rougeLike: {}, spurtMeet: {}, goldStage: {}, prayer: {},
+        petVote: {}, energyFund: {}, endRemind: {}, updateTime: 0,
+      },
+      reward: { times: {}, array: {}, lastRewardTime: 0 },
+      hero: { id: this.hero.id, level: this.hero.level, attribute: {}, fightPower: this.hero.fightPower, pillEatNum: {}, pillEatTime: {} },
+      fashion: { onUse: {}, onShow: {}, level: {}, attrSkill: {} },
+      hangUp: { lastRewardTime: 0, adSweepTime: 0, sweepNum: 0, rewardItems: {} },
+      book: { state: {} },
+      pet: {
+        initPet: petState.initPet || 0,
+        bag: petState.bag || [],
+        bagId: petState.bagId || 0,
+        fightId: petState.fightId || 0,
+        petBox: {}, petSkin: {}, buyBoxNum: 0, diamondBorn: 0,
+        borrowPet: {}, borrowNum: 0,
+        formation: petState.formation || { pets: [] },
+        petBoxExtra: {}, bornList: [], petCollect: {}, skinCollect: {},
+        borrowPetMap: {}, borrowNumMap: {}, symbiosis: { lv: 0, formation: {}, symbiosisPets: {} },
+      },
+      desire: { itemLog: {}, bag: {}, bagId: 0, plan: {}, planOnUsed: 0, composeCnt: 0, cardGame: {}, cardGameCnt: 0, cardGameGuarantyCnt: 0, planName: {} },
+      legion: { joinNum: 0, legionId: 0, legionName: "", contrib: 0, curContrib: 0, contribDay: 0, leaveNum: 0, leaveTime: 0, signInTime: 0, joinTime: 0, salary: {}, meal: {}, danRec: 0, bfId: "", groupBuyingBargainNum: 0, groupBuyingBuyNum: 0 },
+      legionWar: { warId: 0, bonusNumDay: 0, battleNumDay: 0, scoreMax: 0, scoreRewardRec: 0, rankRewardRec: 0, resultRewardRec: 0 },
+      legionShipping: { times: 0, state: 0, scoreMax: 0, awards: {} },
+      legionPackageNum: {}, legionPackageItemNum: {},
+      vIPState: {},
+      head: { active: {}, activeTime: {}, useIcon: [] },
+      mine: { siteTime: {}, siteStartTime: {}, members: {}, stageId: 0, digLevel: 0, quickDigDay: 0, quickDigVipDay: 0, digNum: 0, digBaseNum: [], helpNumDay: 0, siteHelpNumDay: 0, battleNumDay: 0, robBattleId: 0, robNum: 0, robedFighterId: 0, robedBattleTime: 0, helper: {}, steal: {}, lastStolenTime: 0 },
+      artifactMine: { siteTime: {}, siteStartTime: {}, members: {}, stageId: 0, digLevel: 0, quickDigDay: 0, quickDigVipDay: 0, digNum: 0, helpNumDay: 0, siteHelpNumDay: 0, battleNumDay: 0, digGuaranteed: {}, robBattleId: 0, robNum: 0, robedFighterId: 0, robedBattleTime: 0, helper: {}, steal: {}, lastStolenTime: 0 },
+      subdue: { configId: 0, currentBuffId: 0, point: 0, advMaxWave: 0, debuff: {}, pointReward: {}, advancedBattleOpen: false, startTime: 0, endTime: 0, maxPoints: 0 },
+      equipment: { slot: {}, bag: {}, suit: {}, plan: {}, usePlan: 0, level: {}, upgradeFail: {} },
+      pushGift: { gift: {}, pushTime: {}, dayCount: 0, buy: {} },
+      dailyPayment: { dayTime: 0, lResetTime: 0, tiers: {} },
+      dailyReward: { reward: {}, lastClaimTime: 0 },
+      redeemRecord: {},
+      redEnvelope: { recNum: {} },
+      team: {},
+      treasure: { curId: 0, costEnergy: 0, energy: 0, ticket: 0, recoveryAt: 0, group: {}, curRatio: 0, lastAction: 0, penaltyItems: {} },
+      arena: { dayBattleNum: 0, dayRefreshNum: 0, robotList: [], lastRefreshTime: 0, maxRank: 0, weekRank: 0, planConf: {}, weekId: 0, score: 0, curRank: 0, opponentMap: {}, battleLog: [], daySTime: 0, weekSTime: 0 },
+      season: { seasonId: 0, hisWarMap: {}, planConf: {}, enterMapId: "", guest: false, flagId: 0 },
+      styxTeam: { teams: {}, seasonHis: {} },
+      roleBase: { level: 0, skin: 0, collect: 0, skinLevel: {}, skill: {} },
+      battlePlanConf: {},
+      auction: { buyTimes: {} },
+      royalBattle: { seasonId: 0, reissueFlag: false, rated: false, hiddenScore: 0, score: 0, maxScore: 0, randReward: {}, battleTimes: 0 },
+      crossArena: { tier: 0, maxTier: 0, lastTier: 0, tierReward: {}, ticket: 0, dayBuyNum: 0, round: {}, preSignUpAt: 0, tierDecayRoundId: 0, joinNum: 0, promotionBlock: 0 },
+      magic: { refineLevel: 0, refineExp: 0, onUsePlan: 0, onUseMagic: 0, collectionLevel: 0, refineCount: 0, refineConsume: {}, plan: {}, magicWeapon: {}, gemstone: {}, skin: {} },
+      globalSeason: { id: 0, state: 0 },
+      seasonGrowth: { flagLevel: 0, flagSkillLv: {}, modulePower: 0, maxModulePower: 0 },
+      exchange: {}, retainExchange: {}, adCallBack: {}, retainAd: {}, reviveNum: {}, mergeReward: {}, inviter: {}, inviteCode: {},
+      stats: { useItem: {}, fixRecord: {}, dayItemAdd: {}, statistics: {}, battleVerify: {}, mainTheme: {} },
+      penalty: { endTime: 0, version: 0 },
+      walkIn: { seasonId: 0, crossId: 0 },
+      fashionSuit: { level: {}, show: {}, attrSkill: {} },
+      createAt: this.createdAt || 0, loginAt: 0, loginOutAt: 0, crossDayAt: 0,
     };
   }
 
@@ -274,6 +356,7 @@ function persistRoles() {
       gold: role.gold, diamond: role.diamond, energy: role.energy,
       bag: [...role.bag.entries()], clearedStages: [...role.clearedStages],
       hero: role.hero, createdAt: role.createdAt,
+      pet: role.pet || undefined,
       stage: role.stage ? { levelStage: {
         clearId: role.stage.levelStage.clearId || 0,
         passId: role.stage.levelStage.passId || 0,
@@ -328,6 +411,8 @@ function loadRoleStore() {
           for (const k of Object.keys(lsIn.stageWave)) waveMap.set(Number(k), lsIn.stageWave[k] || {});
         }
       }
+      if (!role.pet || typeof role.pet !== "object") role.pet = { initPet: 0, bag: [], bagId: 0, fightId: 0, formation: { pets: [] } };
+      if (!Array.isArray(role.pet.bag)) role.pet.bag = [];
       role.stage = { levelStage: {
         clearId: (lsIn && lsIn.clearId) || 0,
         passId: (lsIn && lsIn.passId) || 0,

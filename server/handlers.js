@@ -209,10 +209,21 @@ function handle(cmd, params, ctx) {
       log(`[mall.buy] user=${ctx.username} goods=${goodsId} x${num} -> ${res.items.length}项 扣费${res.consume.map((c) => c.i + "x" + c.n).join(",")}`);
       return { items: res.items };
     }
+    // 私服无支付通道：所有充值/下单/领奖一律拒绝，客户端会提示失败而不是假装成功。
     case "mall_createorder":
-      return { orderId: "" };
+    case "mall_buyblackmarket":
+    case "mall_orderbuy":
+    case "mall_redeem":
+    case "mall_receivedailypaymentgrandaward":
+    case "mall_receivedailypaymenttaskaward":
+    case "mall_receiverechargeaward":
+    case "mall_receivecardreward":
     case "mall_getorderreward":
-      return { items: [] };
+    case "pay_createorder":
+    case "pay_getorder":
+    case "recharge_createorder":
+      log("[pay] blocked (no payment channel): cmd=" + cmd + " user=" + ctx.username);
+      return { code: -1, error: "充值功能未开放" };
 
     // ---------------- 聊天 + GM 指令 ----------------
     case "system_chatsendchannelmsg":
@@ -261,6 +272,42 @@ function handle(cmd, params, ctx) {
       return {};
     case "rank_gettyperank":
       return { ranks: [] };
+
+    // ---------------- 鬼仆（Pet） ----------------
+    case "pet_chooseinitpet": {
+      // 客户端 selectPet -> chooseInitPet({petId}) -> 成功后从 s.pet.bag 里找该 cfgId -> 打开 UINewPet
+      // 所以必须真的把鬼仆写进 bag，并设置 initPet。
+      const cfgId = Number(params.petId || params.cfgId || 0);
+      if (!(cfgId > 0)) return {};
+      if (!role.pet) role.pet = { initPet: 0, bag: [], bagId: 0, fightId: 0, formation: { pets: [] } };
+      if (!Array.isArray(role.pet.bag)) role.pet.bag = [];
+      let exist = role.pet.bag.find((p) => p && Number(p.cfgId) === cfgId);
+      if (!exist) {
+        const petId = role.pet.bag.length + 1;
+        exist = {
+          id: petId, cfgId, quality: 5, level: 1, skin: 0,
+          skillLevel: {}, passiveSkill: [], passiveSkillTmp: [],
+          refineCount: 0, entry: [], initEntry: [], mergerCount: 0,
+          lock: 0, entryUpSeq: [], nextSeqIdx: 0, maxStage: 0,
+        };
+        role.pet.bag.push(exist);
+      }
+      role.pet.initPet = cfgId;
+      if (!role.pet.fightId) role.pet.fightId = exist.id;
+      role.pet.bagId = exist.id;
+      log("[pet] chooseInitPet user=" + ctx.username + " role=" + role.id + " cfgId=" + cfgId + " petId=" + exist.id);
+      return {};
+    }
+    case "pet_getbornpet":
+      return { items: [] };
+    case "pet_getbornpetall":
+      return { items: [] };
+    case "pet_petlevelup": case "pet_petlock": case "pet_petfight":
+    case "pet_changesymformation": case "pet_changeformation":
+    case "pet_updateformation": case "pet_updateSymFormation":
+    case "pet_petrefine": case "pet_petrefineapply": case "pet_petskilllevelup":
+    case "pet_pettrain": case "pet_bornpet": case "pet_resetpet":
+      return {};
 
     // ---------------- 1.0.16 主界面依赖（B06 补实现） ----------------
     case "role_gethangupreward": {
