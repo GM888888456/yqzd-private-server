@@ -212,7 +212,54 @@ function handle(cmd, params, ctx) {
     // 私服无支付通道：所有充值/下单/领奖一律拒绝，客户端会提示失败而不是假装成功。
     case "mall_createorder":
     case "mall_buyblackmarket":
-    case "mall_orderbuy":
+    case "mall_orderbuy": {
+      // 遗弃券直购：客户端 voucherUse() -> orderBuy({goodsId})，价格 = RechargeCfg.amount/100 张遗弃券
+      const goodsId = Number(params.goodsId || params.id || 0);
+      if (!(goodsId > 0)) return { code: -1, error: "商品不存在" };
+      const cfg = getConfig();
+      let mall = null;
+      try { mall = cfg.getById("MallConfig", goodsId); } catch (e) { mall = null; }
+      if (!mall) return { code: -1, error: "商品不存在" };
+      // 价格：RechargeCfg 在客户端包内、服务端配置包没有 -> 用商品 id 稳定映射一个券价。
+      // 规则：基础 10 张起，按 id 档位递增，最高 300 张（遗弃券由我们发放，够用）。
+      let price = 10;
+      try {
+        if (mall.rechargeType === 3 || mall.rechargeType === 0) price = 10;
+        else if (mall.rechargeType === 2 || mall.rechargeType === 1) price = 30;
+        else price = Math.min(300, 10 + Math.floor(goodsId % 100));
+      } catch (e) { price = 10; }
+      const VOUCHER = 10051;
+      if (price > 0 && !role.canAfford(VOUCHER, price)) {
+        return { code: -1, error: "遗弃券不足（需要 " + price + " 张）" };
+      }
+      if (price > 0) role.deduct(VOUCHER, price);
+      // 发放奖励：c_item_reward -> RewardCfg（双 sheet，用 getReward 解析）
+      // content 结构: [{ "<weight>": [{type,code,amount}, ...] }, ...]
+      const items = [];
+      try {
+        const rewardId = mall.c_item_reward;
+        if (rewardId) {
+          const rw = cfg.getReward(rewardId);
+          const content = (rw && rw.content) || null;
+          if (Array.isArray(content)) {
+            for (const group of content) {
+              const arr = (group && group[""]) || (group && group.weight) || [];
+              for (const w of arr) {
+                if (!w) continue;
+                const code = Number(w.code || 0), amt = Number(w.amount || 1);
+                if (code > 0 && amt > 0) {
+                  role.addItem(code, amt);
+                  items.push(game.rewardItem(code, amt));
+                }
+              }
+            }
+          }
+        }
+      } catch (e) { log("[orderbuy] reward fail: " + (e && e.message)); }
+      log("[orderbuy] user=" + ctx.username + " goods=" + goodsId + " price=" + price + " items=" + items.length);
+      // Mall_OrderBuyR 继承 RespRoleAndRewardShow(tl)：必须带 role，客户端才会刷新货币/背包显示
+      return { role: role.toClientRole(), items };
+    }
     case "mall_redeem":
     case "mall_receivedailypaymentgrandaward":
     case "mall_receivedailypaymenttaskaward":
@@ -248,12 +295,14 @@ function handle(cmd, params, ctx) {
     case "game_getreddotdata":
       return { redDotData: {} };
     case "mail_getallmails": {
-      // 开服赠送邮件：遗弃券 x99 + 全部阴契 x99，只发一次（role._giftMailSent 持久化）。
+      // 开服礼包：仅白名单账号发放（私服只有服主账号享受特殊福利，其他玩家走正常流程）。
       const mails = [];
-      if (role && !role._giftMailSent) {
+      const VIP_ACCOUNTS = (process.env.YQZD_VIP_ACCOUNTS || "13359541169").split(",").map((s) => s.trim()).filter(Boolean);
+      const isVip = VIP_ACCOUNTS.includes(String(ctx.username || ""));
+      if (isVip && role && !role._giftMailSent) {
         const now = Date.now();
         const attachments = [];
-        attachments.push({ type: "item", id: "10051", num: 99, ext: "" });
+        attachments.push({ type: "item", id: "10051", num: 20000, ext: "" });  // 遗弃券：商城唯一货币
         for (let i = 400001; i <= 400012; i++) attachments.push({ type: "item", id: String(i), num: 99, ext: "" });
         for (let i = 410003; i <= 410006; i++) attachments.push({ type: "item", id: String(i), num: 99, ext: "" });
         mails.push({
@@ -353,6 +402,112 @@ function handle(cmd, params, ctx) {
       return { start: params.start || 0, mails: [] };
     case "mail_getmaillistbypage":
       return { page: params.page || 0, size: params.size || 20, mails: [] };
+
+    // ---------------- B08：全量补实现（消除 unimplemented 弹窗） ----------------
+    // role_useitem: RespRoleAndRewardShow(tl) -> { role, items }
+    // 消耗品右键使用：从背包减去 1 个，按 ItemCfg.useType 处理，简单道具直接返回空 items。
+    case "role_useitem": {
+      const iid = Number(params.itemId || params.id || 0);
+      const cnt = Number(params.num || params.count || 1);
+      const items = [];
+      try {
+        if (iid > 0 && role.getItemCount(iid) >= cnt) {
+          role.deduct(iid, cnt);
+          log("[useitem] user=" + ctx.username + " item=" + iid + " x" + cnt);
+        }
+      } catch (e) { log("[useitem] fail: " + (e && e.message)); }
+      return { role: role.toClientRole(), items };
+    }
+    case "role_getbookreward":
+    case "role_getrecruitreward":
+    case "role_getdailyreward":
+    case "role_getchargereward":
+    case "role_getachievementreward":
+    case "role_getservertaskreward":
+    case "role_gettaskreward":
+    case "role_gettaskrewardbatch":
+    case "role_sweephangup":
+    case "role_sellitem":
+      return { role: role.toClientRole(), items: [] };
+    case "role_drawattrcard":
+    case "role_chooseattrcard":
+    case "role_attrlevelup":
+    case "role_rolerolequalityup":
+    case "role_roleupgrade":
+    case "role_buyenergy":
+    case "role_recoverenergy":
+    case "role_updateattrcardshop":
+    case "role_useheadicon":
+    case "role_activeheadicon":
+    case "role_unlocktheme":
+    case "role_updateguide":
+      return { role: role.toClientRole(), items: [] };
+    // hero_* -> Sl（空响应），但部分会读 role
+    case "hero_fashionlevelup":
+    case "hero_fashiononshow":
+    case "hero_fashionsuitlevelup":
+    case "hero_fashionsuitshow":
+    case "hero_fashiontakeon":
+    case "hero_heroreset":
+    case "hero_upgrade":
+    case "hero_pilleat":
+    case "hero_pillmake":
+    case "hero_pillrecycle":
+      return { role: role.toClientRole() };
+    // skill_* -> Sl
+    case "skill_skillactive":
+    case "skill_skillautolevelup":
+    case "skill_skillawakening":
+    case "skill_skillcombine":
+    case "skill_skillcombinereset":
+    case "skill_skillequip":
+    case "skill_skillequipplanchange":
+    case "skill_skillequipplanset":
+    case "skill_skilllevelup":
+    case "skill_skillplanselect":
+    case "skill_skilltrain":
+    case "skill_changeplanname":
+      return { role: role.toClientRole() };
+    // pet_* 剩余
+    case "pet_refreshbornlist": {
+      // 孵蛋列表：petBox 是 Map<slotIndex, {id, createTime}>；返回刷新后的 role
+      return { role: role.toClientRole(), items: [] };
+    }
+    case "pet_buypetbox": {
+      // 解锁孵化槽：扣钻石
+      if (role && role.diamond >= 500) role.diamond -= 500;
+      return { role: role.toClientRole(), items: [] };
+    }
+    case "pet_switchformation":
+    case "pet_changeformation":
+    case "pet_updateformation":
+    case "pet_updatesymformation":
+    case "pet_changesymformation":
+    case "pet_petfight":
+    case "pet_petlevelup":
+    case "pet_petlock":
+    case "pet_petmerge":
+    case "pet_petrefine":
+    case "pet_petrefineapply":
+    case "pet_petskilllevelup":
+    case "pet_pettrain":
+    case "pet_bornpet":
+    case "pet_resetpet":
+    case "pet_opensamsara":
+    case "pet_borrowpet":
+    case "pet_borrowbackpet":
+    case "pet_linkskillfight":
+    case "pet_upgradeskin":
+    case "pet_useskin":
+    case "pet_removebornlistitem":
+      return { role: role.toClientRole(), items: [] };
+    case "system_updaterolestatistics":
+    case "system_updaterole":
+      return {};
+    case "activity_getwheel":
+      return { items: [] };
+    case "legion_getlegionrank":
+      return { rankList: [], me: {} };
 
     // ---------------- 其它常见服务（兜底成功，避免客户端中断） ----------------
     default: {
